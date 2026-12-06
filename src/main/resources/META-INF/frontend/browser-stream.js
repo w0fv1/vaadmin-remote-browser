@@ -934,7 +934,7 @@ class BrowserStreamElement extends HTMLElement {
       this.#keyboardReleased = true
       return
     }
-    if (this.#keyboardReleased && event.key === 'Tab') return
+    if (this.#keyboardReleased && (event.key === 'Tab' || event.key === 'Shift')) return
     this.#keyboardReleased = false
     event.preventDefault()
     const command = event.ctrlKey || event.metaKey
