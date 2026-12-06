@@ -5,7 +5,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +21,7 @@ final class BrowserSessionManager implements RemoteBrowser {
     private final ObjectMapper mapper;
     private final Map<String, BrowserSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, SharedSession> sharedSessions = new ConcurrentHashMap<>();
+    private volatile boolean stopped;
 
     BrowserSessionManager(
             BrowserRuntime runtime,
@@ -82,6 +82,7 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     @Override
     public synchronized RemoteBrowserSession open(BrowserProfileId profileId, String url, BrowserProxyMode proxyMode) {
+        if (stopped) throw new IllegalStateException("浏览器会话管理器已关闭");
         java.util.Objects.requireNonNull(proxyMode);
         SharedSession shared = sharedSessions.get(profileId.value());
         if (shared != null && !shared.session.isAvailable()) {
@@ -110,19 +111,19 @@ final class BrowserSessionManager implements RemoteBrowser {
     }
 
     @Override
-    public synchronized RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
+    public RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
+        if (stopped) throw new IllegalStateException("浏览器会话管理器已关闭");
         java.util.Objects.requireNonNull(proxyMode);
         BrowserEnvironmentProfile template = environments.read(templateProfile);
-        BrowserProfileLease lease = profiles.acquirePrivate(template);
-        BrowserSession session;
-        try {
-            session = createSession(lease, url, proxyMode);
-        } catch (RuntimeException failure) {
-            lease.close();
-            throw failure;
+        BrowserSession session = createSession(profiles.acquirePrivate(template), url, proxyMode);
+        synchronized (this) {
+            if (!stopped) {
+                sessions.put(session.id(), session);
+                return new RemoteBrowserSession(session, () -> closePrivate(session));
+            }
         }
-        sessions.put(session.id(), session);
-        return new RemoteBrowserSession(session, () -> closePrivate(session));
+        session.close();
+        throw new IllegalStateException("浏览器会话管理器已关闭");
     }
 
     private void closePrivate(BrowserSession session) {
@@ -189,10 +190,8 @@ final class BrowserSessionManager implements RemoteBrowser {
     void shutdown() {
         List<BrowserSession> closing;
         synchronized (this) {
-            closing = new ArrayList<>(sessions.size());
-            for (BrowserSession session : sessions.values()) {
-                closing.add(session);
-            }
+            stopped = true;
+            closing = List.copyOf(sessions.values());
             sharedSessions.clear();
             sessions.clear();
         }
