@@ -76,7 +76,7 @@ final class BrowserSessionManager implements RemoteBrowser {
     }
 
     @Override
-    public synchronized RemoteBrowserSession open(BrowserProfileId profileId, String url) {
+    public RemoteBrowserSession open(BrowserProfileId profileId, String url) {
         return open(profileId, url, BrowserProxyMode.SYSTEM);
     }
 
