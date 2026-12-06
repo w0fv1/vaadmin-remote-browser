@@ -87,6 +87,16 @@ class BrowserStreamLayoutTest {
                 assertThat(input.path("x").asDouble()).isCloseTo(160, within(1.0));
                 assertThat(input.path("y").asDouble()).isCloseTo(210, within(1.0));
             });
+            session.evaluate("document.body.insertAdjacentHTML('beforeend', '<button id=host-next>Next</button>')");
+            session.session().key(new BrowserKeyInput("Tab", "Tab", 9, 0, false, java.util.Set.of()));
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+                assertThat(session.evaluate("window.lastInput.key").asString()).isEqualTo("Tab");
+                assertThat(session.evaluate("document.activeElement.tagName").asString()).isEqualTo("CANVAS");
+            });
+            session.session().key(new BrowserKeyInput("Escape", "Escape", 27, 0, false, java.util.Set.of(BrowserModifier.SHIFT)));
+            session.session().key(new BrowserKeyInput("Tab", "Tab", 9, 0, false, java.util.Set.of()));
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+                    assertThat(session.evaluate("document.activeElement.id").asString()).isEqualTo("host-next"));
         } finally {
             manager.shutdown();
             server.stop(0);

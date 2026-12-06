@@ -100,6 +100,7 @@ const STYLES = `
 }
 .brs-canvas { display: block; max-width: 100%; max-height: 100%; background: var(--brs-stage); outline: none; cursor: default; opacity: 0; transition: opacity .25s ease; }
 .brs-canvas.is-ready { opacity: 1; }
+.brs-canvas:focus-visible { opacity: 1; outline: 2px solid #1a73e8; outline-offset: -2px; }
 .brs-overlay {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   max-width: 70%; padding: 8px 14px; border-radius: 999px; text-align: center;
@@ -141,6 +142,7 @@ const STYLES = `
 class BrowserStreamElement extends HTMLElement {
   #socket = null
   #canvas = null
+  #keyboardReleased = false
   #resizeObserver = null
   #sessionId = null
   #streamPath = '/browser-stream'
@@ -334,6 +336,10 @@ class BrowserStreamElement extends HTMLElement {
     canvas.width = 1280
     canvas.height = 720
     canvas.tabIndex = 0
+    canvas.setAttribute('aria-label', '远程网页')
+    canvas.setAttribute('aria-description', '按 Shift+Escape 后可用 Tab 离开远程网页')
+    canvas.title = '按 Shift+Escape 后可用 Tab 离开远程网页'
+    canvas.addEventListener('blur', () => { this.#keyboardReleased = false })
     canvas.addEventListener('pointerdown', event => this.#pointerDown(event))
     canvas.addEventListener('pointermove', event => this.#pointerMove(event))
     canvas.addEventListener('pointerup', event => this.#pointerUp(event))
@@ -922,8 +928,15 @@ class BrowserStreamElement extends HTMLElement {
   }
 
   #key(event) {
-    event.preventDefault()
     if (event.isComposing) return
+    if (event.key === 'Escape' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      this.#keyboardReleased = true
+      return
+    }
+    if (this.#keyboardReleased && event.key === 'Tab') return
+    this.#keyboardReleased = false
+    event.preventDefault()
     const command = event.ctrlKey || event.metaKey
     const key = event.key.toLowerCase()
     if (command && key === 'v') {
