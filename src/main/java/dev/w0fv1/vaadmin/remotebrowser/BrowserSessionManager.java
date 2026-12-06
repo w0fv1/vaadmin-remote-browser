@@ -21,7 +21,6 @@ final class BrowserSessionManager implements RemoteBrowser {
     private final ObjectMapper mapper;
     private final Map<String, BrowserSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, SharedSession> sharedSessions = new ConcurrentHashMap<>();
-    private volatile boolean stopped;
 
     BrowserSessionManager(
             BrowserRuntime runtime,
@@ -82,7 +81,6 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     @Override
     public synchronized RemoteBrowserSession open(BrowserProfileId profileId, String url, BrowserProxyMode proxyMode) {
-        if (stopped) throw new IllegalStateException("浏览器会话管理器已关闭");
         java.util.Objects.requireNonNull(proxyMode);
         SharedSession shared = sharedSessions.get(profileId.value());
         if (shared != null && !shared.session.isAvailable()) {
@@ -112,18 +110,11 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     @Override
     public RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
-        if (stopped) throw new IllegalStateException("浏览器会话管理器已关闭");
         java.util.Objects.requireNonNull(proxyMode);
         BrowserEnvironmentProfile template = environments.read(templateProfile);
         BrowserSession session = createSession(profiles.acquirePrivate(template), url, proxyMode);
-        synchronized (this) {
-            if (!stopped) {
-                sessions.put(session.id(), session);
-                return new RemoteBrowserSession(session, () -> closePrivate(session));
-            }
-        }
-        session.close();
-        throw new IllegalStateException("浏览器会话管理器已关闭");
+        sessions.put(session.id(), session);
+        return new RemoteBrowserSession(session, () -> closePrivate(session));
     }
 
     private void closePrivate(BrowserSession session) {
@@ -190,7 +181,6 @@ final class BrowserSessionManager implements RemoteBrowser {
     void shutdown() {
         List<BrowserSession> closing;
         synchronized (this) {
-            stopped = true;
             closing = List.copyOf(sessions.values());
             sharedSessions.clear();
             sessions.clear();
