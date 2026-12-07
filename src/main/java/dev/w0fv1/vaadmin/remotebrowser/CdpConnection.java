@@ -37,7 +37,6 @@ final class CdpConnection implements AutoCloseable {
     private final Map<String, List<Consumer<JsonNode>>> handlers = new ConcurrentHashMap<>();
     private final AtomicLong identifiers = new AtomicLong();
     private final Object writeLock = new Object();
-    private final Object fragmentLock = new Object();
     private final StringBuilder fragment = new StringBuilder();
     private volatile WebSocket socket;
     private volatile boolean open = true;
@@ -200,13 +199,10 @@ final class CdpConnection implements AutoCloseable {
         @Override
         public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
             webSocket.request(1);
-            String message;
-            synchronized (fragmentLock) {
-                fragment.append(data);
-                if (!last) return null;
-                message = fragment.toString();
-                fragment.setLength(0);
-            }
+            fragment.append(data);
+            if (!last) return null;
+            String message = fragment.toString();
+            fragment.setLength(0);
             try {
                 events.execute(() -> handle(message));
             } catch (RejectedExecutionException ignored) {

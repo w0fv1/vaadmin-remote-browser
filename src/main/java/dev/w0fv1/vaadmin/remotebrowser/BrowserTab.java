@@ -222,11 +222,11 @@ final class BrowserTab {
         return viewport.clientHeight();
     }
 
-    synchronized void resize(int width, int height) {
+    void resize(int width, int height) {
         viewport.resize(width, height);
     }
 
-    synchronized BrowserFrame capture(int quality, int width, int height) {
+    BrowserFrame capture(int quality, int width, int height) {
         ObjectNode parameters = mapper.createObjectNode();
         viewport.resize(width, height);
         parameters.put("format", "jpeg");
