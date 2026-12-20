@@ -583,7 +583,8 @@ class BrowserStreamElement extends HTMLElement {
     const generation = this.#socketGeneration
     try {
       stale?.close()
-    } catch (ignored) {
+    } catch (error) {
+      console.debug("Browser stream reconnect close failed", error)
     }
     this.#scheduleReconnect(generation)
   }
@@ -814,7 +815,10 @@ class BrowserStreamElement extends HTMLElement {
       this.#pending = null
       try {
         if (!pending) return
-        const bitmap = await createImageBitmap(new Blob([pending.buffer], {type: 'image/jpeg'})).catch(() => null)
+        const bitmap = await createImageBitmap(new Blob([pending.buffer], {type: 'image/jpeg'})).catch(error => {
+          console.debug('Browser frame decode failed', error)
+          return null
+        })
         if (!bitmap) return
         try {
           if (pending.generation !== this.#socketGeneration) return
@@ -961,7 +965,8 @@ class BrowserStreamElement extends HTMLElement {
     try {
       const text = await navigator.clipboard.readText()
       if (text) this.#send({type: 'text', text})
-    } catch (ignored) {
+    } catch (error) {
+      console.error('Browser clipboard read failed', error)
     }
   }
 
@@ -977,7 +982,8 @@ class BrowserStreamElement extends HTMLElement {
     try {
       await navigator.clipboard.writeText(text)
       return
-    } catch (ignored) {
+    } catch (error) {
+      console.error('Browser clipboard write failed', error)
     }
     const area = document.createElement('textarea')
     area.value = text

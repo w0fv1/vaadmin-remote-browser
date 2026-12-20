@@ -31,7 +31,8 @@ final class BrowserOutputCollector implements AutoCloseable {
                 lines.addLast(line);
                 while (lines.size() > MAX_LINES) lines.pollFirst();
             }
-        } catch (IOException ignored) {
+        } catch (IOException failure) {
+            System.getLogger(BrowserOutputCollector.class.getName()).log(System.Logger.Level.DEBUG, "Browser output collection failed", failure);
         }
     }
 

@@ -233,7 +233,12 @@ final class BrowserSession {
     public String clipboardText() {
         BrowserTab tab = tabs.get(activeTabId);
         if (tab == null) return "";
-        return tab.evaluate("navigator.clipboard.readText().catch(() => '')").asString("");
+        try {
+            return tab.evaluate("navigator.clipboard.readText()").asString("");
+        } catch (RuntimeException failure) {
+            recordFailure("clipboard", failure);
+            return "";
+        }
     }
 
     BrowserResource loadResource(String url, String contentTypePrefix) {
@@ -762,7 +767,7 @@ final class BrowserSession {
                 || !previous.operation().equals(current.operation())
                 || !previous.message().equals(current.message());
         if (changed) {
-            log.warn("浏览器{}操作失败: {}", operation, message);
+            log.warn("浏览器{}操作失败: {}", operation, message, failure);
         }
     }
 
