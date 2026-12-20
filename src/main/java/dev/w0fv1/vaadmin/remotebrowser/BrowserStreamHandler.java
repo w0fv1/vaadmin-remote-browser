@@ -163,6 +163,7 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (Exception failure) {
+            System.getLogger(BrowserStreamHandler.class.getName()).log(System.Logger.Level.WARNING, "Browser stream failed", failure);
             try {
                 socket.close();
             } catch (Exception ignored) {
