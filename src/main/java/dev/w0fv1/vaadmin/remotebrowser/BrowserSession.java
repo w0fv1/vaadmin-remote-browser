@@ -236,7 +236,7 @@ final class BrowserSession {
         try {
             return tab.evaluate("navigator.clipboard.readText()").asString("");
         } catch (RuntimeException failure) {
-            recordFailure("clipboard", failure);
+            recordFailure("clipboard", new IllegalStateException("无法读取远端剪贴板，请检查浏览器权限", failure));
             return "";
         }
     }
