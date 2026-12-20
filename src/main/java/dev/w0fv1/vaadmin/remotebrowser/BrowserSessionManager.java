@@ -147,7 +147,7 @@ final class BrowserSessionManager implements RemoteBrowser {
                     try {
                         browser.close();
                     } catch (RuntimeException closeFailure) {
-                        log.warn("启动失败后无法关闭浏览器: {}", closeFailure.getMessage());
+                        log.warn("启动失败后无法关闭浏览器", closeFailure);
                     }
                 }
                 lease.close();

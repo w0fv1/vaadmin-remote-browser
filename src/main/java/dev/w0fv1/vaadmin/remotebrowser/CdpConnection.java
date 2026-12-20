@@ -134,7 +134,7 @@ final class CdpConnection implements AutoCloseable {
 
     @Override
     public void close() {
-        shutdown("CDP 连接已关闭");
+        shutdown(new IllegalStateException("CDP 连接已关闭"));
     }
 
     private void write(String message) {
@@ -170,10 +170,9 @@ final class CdpConnection implements AutoCloseable {
         return registered == null ? List.of() : registered;
     }
 
-    private void shutdown(String reason) {
+    private void shutdown(IllegalStateException failure) {
         if (!open) return;
         open = false;
-        IllegalStateException failure = new IllegalStateException(reason);
         pending.values().forEach(future -> future.completeExceptionally(failure));
         pending.clear();
         WebSocket current = socket;
@@ -212,13 +211,14 @@ final class CdpConnection implements AutoCloseable {
 
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            shutdown("CDP 连接已关闭");
+            shutdown(new IllegalStateException("CDP 连接已关闭"));
             return null;
         }
 
         @Override
         public void onError(WebSocket webSocket, Throwable failure) {
-            shutdown("CDP 连接异常: " + failure.getMessage());
+            System.getLogger(CdpConnection.class.getName()).log(System.Logger.Level.WARNING, "CDP 连接异常", failure);
+            shutdown(new IllegalStateException("CDP 连接异常: " + failure.getMessage(), failure));
         }
     }
 }

@@ -26,19 +26,19 @@
     "@rolldown/plugin-babel": "0.2.4",
     "@rollup/plugin-replace": "6.0.3",
     "@rollup/pluginutils": "5.4.0",
-    "@types/node": "26.6.4",
+    "@types/node": "26.6.5",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.1.1",
-    "magic-string": "1.4.2",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "@vitejs/plugin-react": "6.1.2",
+    "magic-string": "1.4.3",
     "rollup-plugin-brotli": "3.1.0",
     "rollup-plugin-visualizer": "7.1.1",
     "strip-css-comments": "5.0.0",
     "transform-ast": "2.4.4",
     "typescript": "5.9.3",
-    "vite": "8.3.2",
-    "vite-plugin-checker": "0.14.5",
-    "@typescript/native": "npm:typescript@7.0.2"
+    "vite": "8.3.4",
+    "vite-plugin-checker": "0.14.5"
   },
   "vaadin": {
     "dependencies": {
@@ -65,21 +65,21 @@
       "@rolldown/plugin-babel": "0.2.4",
       "@rollup/plugin-replace": "6.0.3",
       "@rollup/pluginutils": "5.4.0",
-      "@types/node": "26.6.4",
+      "@types/node": "26.6.5",
       "@types/react": "19.3.0",
       "@types/react-dom": "19.3.0",
-      "@vitejs/plugin-react": "6.1.1",
-      "magic-string": "1.4.2",
+      "@typescript/native": "npm:typescript@7.0.2",
+      "@vitejs/plugin-react": "6.1.2",
+      "magic-string": "1.4.3",
       "rollup-plugin-brotli": "3.1.0",
       "rollup-plugin-visualizer": "7.1.1",
       "strip-css-comments": "5.0.0",
       "transform-ast": "2.4.4",
       "typescript": "npm:@typescript/typescript6@6.0.2",
-      "vite": "8.3.2",
-      "vite-plugin-checker": "0.14.5",
-      "@typescript/native": "npm:typescript@7.0.2"
+      "vite": "8.3.4",
+      "vite-plugin-checker": "0.14.5"
     },
-    "hash": "37cf610dc25cc47c6926c653fd6cc63c3241ade7afc4d9a58e25b10800fd8c67"
+    "hash": "2b43ff5f23ba2861bccfa4a0f2a257a100c9da59fa902a2df12093c0fb89daed"
   },
   "overrides": {
     "@vaadin/a11y-base": "25.3.3",

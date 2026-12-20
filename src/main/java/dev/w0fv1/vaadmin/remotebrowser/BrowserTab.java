@@ -172,7 +172,8 @@ final class BrowserTab {
         String previousTitle = title;
         try {
             applyTargetInfo(session.call("Target.getTargetInfo", null).path("targetInfo"));
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException failure) {
+            System.getLogger(BrowserTab.class.getName()).log(System.Logger.Level.DEBUG, "Browser target refresh failed", failure);
         }
         if (!previousUrl.equals(url)) refreshHistory();
         return !previousUrl.equals(url) || !previousTitle.equals(title);
