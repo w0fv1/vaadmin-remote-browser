@@ -10,10 +10,6 @@ record CdpSession(CdpConnection connection, String sessionId) {
         return connection.call(sessionId, method, parameters);
     }
 
-    void send(String method, ObjectNode parameters) {
-        connection.send(sessionId, method, parameters);
-    }
-
     Runnable on(String method, Consumer<JsonNode> handler) {
         return connection.on(sessionId, method, handler);
     }

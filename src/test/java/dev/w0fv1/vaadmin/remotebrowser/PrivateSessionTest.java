@@ -45,6 +45,17 @@ final class PrivateSessionTest {
     }
 
     @Test
+    void closesBrowserBeforeForcedShutdownDeadline() {
+        BrowserSessionManager manager = manager();
+        try {
+            RemoteBrowserSession page = manager.openPrivate(BrowserProfileId.DEFAULT, baseUrl);
+            org.junit.jupiter.api.Assertions.assertTimeout(Duration.ofSeconds(10), page::close);
+        } finally {
+            manager.shutdown();
+        }
+    }
+
+    @Test
     void attachingAPageSelectsItsOriginalTabAndRejectsClosedTabs() {
         BrowserSessionManager manager = manager();
         try (RemoteBrowserSession handle = manager.openPrivate(BrowserProfileId.DEFAULT, baseUrl)) {
