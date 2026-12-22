@@ -69,7 +69,6 @@ final class BrowserTab {
         this.userAgent = userAgent;
         this.viewport = new BrowserViewport(mode, targetId, session, connection, mapper, deviceScaleFactor);
         session.call("Page.enable", null);
-        session.call("Runtime.enable", null);
         if (mode.headless()) {
             ObjectNode focus = mapper.createObjectNode();
             focus.put("enabled", true);

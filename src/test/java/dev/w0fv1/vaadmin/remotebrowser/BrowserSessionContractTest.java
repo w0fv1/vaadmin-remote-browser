@@ -53,6 +53,22 @@ final class BrowserSessionContractTest {
     }
 
     @Test
+    void evaluatingScriptsDoesNotCollectPageConsoleOutput() {
+        var properties = new BrowserRuntimeProperties(BrowserMode.HEADLESS, BrowserChannel.CHROME, profileRoot, null);
+        var runtime = new BrowserRuntime(properties, MAPPER);
+        var environment = BrowserEnvironmentProfile.nativeProfile(BrowserProfileId.DEFAULT);
+        try (var browser = runtime.launch(profileRoot.resolve("console"), environment);
+             var page = CdpTestPage.open(browser, baseUrl, environment)) {
+            var received = new AtomicReference<String>();
+            page.session().on("Runtime.consoleAPICalled", event -> received.set(event.path("type").asString()));
+            var tab = new BrowserTab("test", page.targetId(), page.session(), browser.connection(),
+                    MAPPER, properties.mode(), 1, properties.mediaPolicy(), null);
+            assertThat(tab.evaluate("console.log('fixture'); Promise.resolve(42)").asInt()).isEqualTo(42);
+            assertThat(received.get()).isNull();
+        }
+    }
+
+    @Test
     void headlessPreservesViewportInputTabsAndPersistentStorage() throws Exception {
         verifyContract(BrowserMode.HEADLESS);
     }
