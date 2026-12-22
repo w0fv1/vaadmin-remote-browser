@@ -25,6 +25,10 @@ RemoteBrowserSession isolated = browser.openPrivate(BrowserProfileId.DEFAULT, "h
 
 `profiles()` 列举配置，`environment(profileId)` 读取环境画像，`saveEnvironment(environment)` 保存画像，`isOpen(profileId)` 查询活动状态。画像在新建会话时生效；字段定义见 [BrowserEnvironmentProfile](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserEnvironmentProfile.java)。
 
+## 持久化窗口
+
+[窗口生命周期 API](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowser.java) 使用宿主提供的 UUID，窗口数据位于 `browser.remote.profile-root` 下的 `windows/<uuid>/profile`。关闭会话后可以用同一 UUID 恢复。删除窗口前关闭活动会话。
+
 ## 关闭代理
 
 ```java

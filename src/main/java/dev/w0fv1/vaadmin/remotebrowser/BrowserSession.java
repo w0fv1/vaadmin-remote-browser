@@ -22,6 +22,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -65,6 +66,7 @@ final class BrowserSession {
     private final ExecutorService captureLane;
     private final ExecutorService navigationLane;
     private final AtomicBoolean capturePending = new AtomicBoolean();
+    private final AtomicInteger viewers = new AtomicInteger();
     private final AtomicReference<BrowserInput> pendingMove = new AtomicReference<>();
     private final AtomicBoolean moveScheduled = new AtomicBoolean();
     private final Object lifecycleLock = new Object();
@@ -130,13 +132,25 @@ final class BrowserSession {
         return id;
     }
 
+    void viewerConnected() {
+        viewers.incrementAndGet();
+    }
+
+    void viewerDisconnected() {
+        viewers.decrementAndGet();
+    }
+
+    boolean hasViewers() {
+        return viewers.get() > 0;
+    }
+
     void initialize(String url) {
         String target = normalizeUrl(url);
         submit(() -> {
             browser.connection().on("Target.targetCreated", event -> {
                 JsonNode info = event.path("targetInfo");
                 if (!"page".equals(info.path("type").asString(""))) return;
-                discoverTarget(info.path("targetId").asString(""));
+                discoverTarget(info.path("targetId").asString(""), info.path("openerId").asString(""));
             });
             browser.connection().on("Target.targetDestroyed", event -> {
                 String targetId = event.path("targetId").asString("");
@@ -287,15 +301,22 @@ final class BrowserSession {
     public void resizeViewport(int requestedWidth, int requestedHeight) {
         int nextWidth = Math.min(MAX_VIEWPORT_WIDTH, Math.max(MIN_VIEWPORT_WIDTH, requestedWidth));
         int nextHeight = Math.min(MAX_VIEWPORT_HEIGHT, Math.max(MIN_VIEWPORT_HEIGHT, requestedHeight));
-        if (nextWidth == viewportWidth && nextHeight == viewportHeight) return;
-        viewportWidth = nextWidth;
-        viewportHeight = nextHeight;
-        String tabId = activeTabId;
-        execute(() -> {
-            BrowserTab tab = tabs.get(tabId);
-            if (tab != null) tab.resize(viewportWidth, viewportHeight);
-            publish();
-        });
+        try {
+            captureLane.execute(() -> {
+                if (nextWidth == viewportWidth && nextHeight == viewportHeight) return;
+                viewportWidth = nextWidth;
+                viewportHeight = nextHeight;
+                try {
+                    BrowserTab tab = tabs.get(activeTabId);
+                    if (tab != null) tab.resize(nextWidth, nextHeight);
+                    publish();
+                } catch (RuntimeException failure) {
+                    recordFailure("resize", failure);
+                }
+            });
+        } catch (RejectedExecutionException failure) {
+            if (!closing) throw failure;
+        }
     }
 
     public void openTab(String url) {
@@ -343,6 +364,17 @@ final class BrowserSession {
             tab.startNavigation(target);
             publish();
             navigateLater(() -> tab.navigate(target));
+        });
+    }
+
+    void navigate(String url) {
+        String target = normalizeUrl(url);
+        submit(() -> {
+            BrowserTab tab = tabs.get(activeTabId);
+            if (tab == null) throw new IllegalStateException("浏览器页面已关闭");
+            tab.navigateAndWait(target);
+            publish();
+            return null;
         });
     }
 
@@ -608,10 +640,15 @@ final class BrowserSession {
         tab.applyTargetInfo(session.call("Target.getTargetInfo", null).path("targetInfo"));
         tab.onLoad(() -> execute(() -> {
             if (tabs.get(tab.id()) != tab) return;
-            tab.markLoaded();
-            tab.refresh();
-            tab.refreshHistory();
-            publish();
+            try {
+                tab.markLoaded();
+                tab.refresh();
+                tab.refreshHistory();
+                publish();
+            } catch (CdpException failure) {
+                if (pageTargets().contains(tab.targetId())) throw failure;
+                removeClosedTarget(tab.targetId());
+            }
         }));
         tabs.put(tab.id(), tab);
         tabsByTarget.put(targetId, tab);
@@ -626,17 +663,17 @@ final class BrowserSession {
         if (active.refresh()) publish();
     }
 
-    private void discoverTarget(String targetId) {
+    private void discoverTarget(String targetId, String openerId) {
         execute(() -> {
-            boolean known = tabsByTarget.containsKey(targetId);
+            if (tabsByTarget.containsKey(targetId)) return;
             BrowserTab tab;
             try {
                 tab = register(targetId);
             } catch (RuntimeException failure) {
-                recordFailure("attach", failure);
+                if (pageTargets().contains(targetId)) recordFailure("attach", failure);
                 return;
             }
-            if (known) return;
+            if (activeTabId != null && !tabsByTarget.containsKey(openerId)) return;
             activeTabId = tab.id();
             tab.activate();
             tab.resize(viewportWidth, viewportHeight);

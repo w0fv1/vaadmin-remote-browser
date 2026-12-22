@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -110,14 +111,31 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     @Override
     public RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
-        java.util.Objects.requireNonNull(proxyMode);
-        BrowserEnvironmentProfile template = environments.read(templateProfile);
-        BrowserSession session = createSession(profiles.acquirePrivate(template), url, proxyMode);
-        sessions.put(session.id(), session);
-        return new RemoteBrowserSession(session, () -> closePrivate(session));
+        return openExclusive(profiles.acquirePrivate(environments.read(templateProfile)), url, proxyMode);
     }
 
-    private void closePrivate(BrowserSession session) {
+    @Override
+    public RemoteBrowserSession openWindow(UUID windowId, String url, BrowserProxyMode proxyMode) {
+        return openExclusive(profiles.acquireWindow(windowId), url, proxyMode);
+    }
+
+    @Override
+    public Path windowRoot() {
+        return profiles.windowRoot();
+    }
+
+    @Override
+    public void deleteWindow(UUID windowId) {
+        profiles.deleteWindow(windowId);
+    }
+
+    private RemoteBrowserSession openExclusive(BrowserProfileLease lease, String url, BrowserProxyMode proxyMode) {
+        BrowserSession session = createSession(lease, url, proxyMode);
+        sessions.put(session.id(), session);
+        return new RemoteBrowserSession(session, () -> closeExclusive(session));
+    }
+
+    private void closeExclusive(BrowserSession session) {
         sessions.remove(session.id());
         session.close();
     }

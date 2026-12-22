@@ -12,8 +12,8 @@ public final class RemoteBrowserViewer extends VerticalLayout {
 
     private final RemoteBrowser browser;
     private final Select<BrowserProfileId> profile = new Select<>("浏览器配置");
-    private final Button start = new Button("启动浏览器", event -> open(false));
-    private final Button privateWindow = new Button("隐私窗口", event -> open(true));
+    private final Button start = new Button("启动浏览器", event -> open());
+    private final Button persistentWindow = new Button("启动持久会话", event -> openPersistent());
     private final Button stop = new Button("关闭会话", event -> close());
     private final Div status = new Div();
     private final BrowserStreamComponent stream = new BrowserStreamComponent();
@@ -30,7 +30,7 @@ public final class RemoteBrowserViewer extends VerticalLayout {
         stream.setStreamPath(browser.streamPath());
         setSizeFull();
         setSpacing(true);
-        HorizontalLayout actions = new HorizontalLayout(start, privateWindow, stop);
+        HorizontalLayout actions = new HorizontalLayout(start, persistentWindow, stop);
         actions.setPadding(false);
         add(profile, actions, status, stream);
         expand(stream);
@@ -47,11 +47,15 @@ public final class RemoteBrowserViewer extends VerticalLayout {
     }
 
     public void open() {
-        open(false);
+        openPrivate();
     }
 
     public void openPrivate() {
         open(true);
+    }
+
+    public void openPersistent() {
+        open(false);
     }
 
     public void close() {
@@ -96,8 +100,8 @@ public final class RemoteBrowserViewer extends VerticalLayout {
             return;
         }
         String source = privateMode
-                ? "隐私窗口，模板配置 " + activeProfile.value() + "，关闭后清空全部状态"
-                : "配置 " + activeProfile.value();
+                ? "独立会话，环境模板 " + activeProfile.value() + "，关闭后清空全部状态"
+                : "持久配置 " + activeProfile.value();
         status.setText("会话 " + session.sessionId() + " 已就绪，" + source
                 + "，环境 " + session.environmentMode());
     }

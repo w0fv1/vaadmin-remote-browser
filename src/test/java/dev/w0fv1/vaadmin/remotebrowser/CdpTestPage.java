@@ -60,6 +60,14 @@ final class CdpTestPage implements AutoCloseable {
         return page;
     }
 
+    CdpSession session() {
+        return session;
+    }
+
+    String targetId() {
+        return targetId;
+    }
+
     JsonNode evaluate(String expression) {
         ObjectNode parameters = mapper.createObjectNode();
         parameters.put("expression", expression);

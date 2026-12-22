@@ -5,6 +5,10 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Base64;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 final class BrowserTab {
     private static final String CURSOR_PROBE = """
@@ -65,7 +69,6 @@ final class BrowserTab {
         this.userAgent = userAgent;
         this.viewport = new BrowserViewport(mode, targetId, session, connection, mapper, deviceScaleFactor);
         session.call("Page.enable", null);
-        session.call("Runtime.enable", null);
         if (mode.headless()) {
             ObjectNode focus = mapper.createObjectNode();
             focus.put("enabled", true);
@@ -95,11 +98,17 @@ final class BrowserTab {
     }
 
     void refreshHistory() {
-        JsonNode history = session.call("Page.getNavigationHistory", null);
-        int current = history.path("currentIndex").asInt();
-        int size = history.path("entries").size();
-        canGoBack = current > 0;
-        canGoForward = current >= 0 && current < size - 1;
+        try {
+            JsonNode history = session.call("Page.getNavigationHistory", null);
+            int current = history.path("currentIndex").asInt();
+            int size = history.path("entries").size();
+            canGoBack = current > 0;
+            canGoForward = current >= 0 && current < size - 1;
+        } catch (CdpException failure) {
+            if (!failure.inactivePage()) throw failure;
+            canGoBack = false;
+            canGoForward = false;
+        }
     }
 
     void stepHistory(int delta) {
@@ -196,6 +205,40 @@ final class BrowserTab {
         ObjectNode parameters = mapper.createObjectNode();
         parameters.put("url", target);
         session.call("Page.navigate", parameters);
+    }
+
+    void navigateAndWait(String target) {
+        String current = evaluate("location.href").asString("");
+        String frameId = session.call("Page.getFrameTree", null)
+                .path("frameTree").path("frame").path("id").asString();
+        CompletableFuture<Boolean> sameDocument = new CompletableFuture<>();
+        Runnable removeFrame = session.on("Page.frameNavigated", event -> {
+            if (frameId.equals(event.path("frame").path("id").asString())) sameDocument.complete(false);
+        });
+        Runnable removeSameDocument = session.on("Page.navigatedWithinDocument", event -> {
+            if (frameId.equals(event.path("frameId").asString())) sameDocument.complete(true);
+        });
+        try {
+            if (current.equals(target)) {
+                startNavigation(target);
+                reload();
+            } else {
+                navigate(target);
+            }
+            if (sameDocument.get(10, TimeUnit.SECONDS)) {
+                markLoaded();
+                refresh();
+                refreshHistory();
+            }
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("浏览器导航被中断", failure);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new IllegalStateException("浏览器导航未完成", failure);
+        } finally {
+            removeFrame.run();
+            removeSameDocument.run();
+        }
     }
 
     void markLoaded() {

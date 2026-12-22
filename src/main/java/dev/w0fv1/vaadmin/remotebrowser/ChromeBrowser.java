@@ -46,7 +46,7 @@ final class ChromeBrowser implements AutoCloseable {
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
         try {
-            connection.send("Browser.close", null);
+            connection.call("Browser.close", null);
         } catch (RuntimeException ignored) {
         }
         process.shutdown(GRACEFUL_EXIT);
