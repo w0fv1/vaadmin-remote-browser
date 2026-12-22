@@ -287,15 +287,22 @@ final class BrowserSession {
     public void resizeViewport(int requestedWidth, int requestedHeight) {
         int nextWidth = Math.min(MAX_VIEWPORT_WIDTH, Math.max(MIN_VIEWPORT_WIDTH, requestedWidth));
         int nextHeight = Math.min(MAX_VIEWPORT_HEIGHT, Math.max(MIN_VIEWPORT_HEIGHT, requestedHeight));
-        if (nextWidth == viewportWidth && nextHeight == viewportHeight) return;
-        viewportWidth = nextWidth;
-        viewportHeight = nextHeight;
-        String tabId = activeTabId;
-        execute(() -> {
-            BrowserTab tab = tabs.get(tabId);
-            if (tab != null) tab.resize(viewportWidth, viewportHeight);
-            publish();
-        });
+        try {
+            captureLane.execute(() -> {
+                if (nextWidth == viewportWidth && nextHeight == viewportHeight) return;
+                viewportWidth = nextWidth;
+                viewportHeight = nextHeight;
+                try {
+                    BrowserTab tab = tabs.get(activeTabId);
+                    if (tab != null) tab.resize(nextWidth, nextHeight);
+                    publish();
+                } catch (RuntimeException failure) {
+                    recordFailure("resize", failure);
+                }
+            });
+        } catch (RejectedExecutionException failure) {
+            if (!closing) throw failure;
+        }
     }
 
     public void openTab(String url) {

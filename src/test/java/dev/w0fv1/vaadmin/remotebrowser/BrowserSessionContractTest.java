@@ -64,6 +64,33 @@ final class BrowserSessionContractTest {
     }
 
     @Test
+    void resizingDuringCaptureKeepsFrameAndPointerCoordinatesAligned() throws Exception {
+        BrowserSessionManager manager = manager(BrowserMode.HEADLESS);
+        try (RemoteBrowserSession lease = manager.openPrivate(BrowserProfileId.DEFAULT, baseUrl, BrowserProxyMode.SYSTEM)) {
+            BrowserSession session = lease.session();
+            try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
+                for (int i = 0; i < 5; i++) {
+                    Future<BrowserFrame> pending = worker.submit(session::capture);
+                    while (session.canCapture() && !pending.isDone()) Thread.onSpinWait();
+                    Thread.sleep(5);
+                    session.resizeViewport(1148 + i * 10, 760);
+                    pending.get(5, TimeUnit.SECONDS);
+                }
+            }
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+                BrowserFrame frame = session.capture();
+                assertThat(frame).isNotNull();
+                BufferedImage image = ImageIO.read(new ByteArrayInputStream(frame.jpeg()));
+                assertThat(frame.width()).isEqualTo(1188);
+                assertThat(frame.height()).isEqualTo(760);
+                assertThat(image.getWidth() * frame.height()).isEqualTo(image.getHeight() * frame.width());
+            });
+        } finally {
+            manager.shutdown();
+        }
+    }
+
+    @Test
     void publishesViewportInCssPixels() throws Exception {
         BrowserSessionManager manager = manager(BrowserMode.HEADLESS);
         try (RemoteBrowserSession lease = manager.open(new BrowserProfileId("viewport-pixels"), baseUrl)) {
