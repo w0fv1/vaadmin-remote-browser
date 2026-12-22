@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,31 +121,43 @@ final class PrivateSessionTest {
     }
 
     @Test
-    void privateProfileRetainsStorageAcrossPagesAndIsolatesOtherProfiles() throws Exception {
-        BrowserSessionManager manager = manager();
-        try (PrivateBrowserProfile profile = manager.createPrivateProfile(BrowserProfileId.DEFAULT);
-             PrivateBrowserProfile other = manager.createPrivateProfile(BrowserProfileId.DEFAULT)) {
-            BrowserProfileId id;
-            try (RemoteBrowserSession login = profile.open(baseUrl, BrowserProxyMode.DIRECT)) {
-                id = login.profileId();
-                login.evaluate("localStorage.setItem('retained', 'saved')");
-                org.assertj.core.api.Assertions.assertThatThrownBy(() -> profile.open(baseUrl, BrowserProxyMode.DIRECT))
-                        .isInstanceOf(IllegalStateException.class);
+    void windowRetainsStorageAcrossManagerRestartAndIsolatesOtherWindows() {
+        UUID id = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        BrowserSessionManager first = manager();
+        try {
+            try (RemoteBrowserSession window = first.openWindow(id, baseUrl, BrowserProxyMode.DIRECT)) {
+                window.evaluate("localStorage.setItem('retained', 'saved')");
+                window.evaluate("document.cookie = 'persisted=saved; Max-Age=3600; Path=/'");
             }
-            try (RemoteBrowserSession query = profile.open(baseUrl, BrowserProxyMode.DIRECT);
-                 RemoteBrowserSession isolated = other.open(baseUrl, BrowserProxyMode.DIRECT)) {
-                assertThat(query.profileId()).isEqualTo(id);
-                assertThat(query.evaluate("localStorage.getItem('retained')").asString()).isEqualTo("saved");
-                assertThat(isolated.profileId()).isNotEqualTo(id);
-                assertThat(isolated.evaluate("localStorage.getItem('retained')").isNull()).isTrue();
-            }
-            assertThat(privateDirectories()).isEqualTo(2);
         } finally {
-            manager.shutdown();
+            first.shutdown();
         }
-        assertThat(privateDirectories()).isZero();
-    }
 
+        BrowserSessionManager restarted = manager();
+        try {
+            try (RemoteBrowserSession window = restarted.openWindow(id, baseUrl, BrowserProxyMode.DIRECT);
+                 RemoteBrowserSession other = restarted.openWindow(otherId, baseUrl, BrowserProxyMode.DIRECT)) {
+                assertThat(window.evaluate("localStorage.getItem('retained')").asString()).isEqualTo("saved");
+                assertThat(window.evaluate("document.cookie").asString()).contains("persisted=saved");
+                assertThat(other.evaluate("localStorage.getItem('retained')").isNull()).isTrue();
+                window.navigate(baseUrl + "/#/dashboard");
+                await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                        assertThat(window.evaluate("location.hash").asString()).isEqualTo("#/dashboard"));
+                window.evaluate("window.previousDocument = true");
+                window.navigate(baseUrl + "/#/dashboard");
+                assertThat(window.evaluate("typeof window.previousDocument").asString()).isEqualTo("undefined");
+                window.navigate(baseUrl + "/next");
+                await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                        assertThat(window.evaluate("location.pathname").asString()).isEqualTo("/next"));
+            }
+            restarted.deleteWindow(id);
+            assertThat(restarted.windowRoot().resolve(id.toString())).doesNotExist();
+            assertThat(restarted.windowRoot().resolve(otherId.toString())).isDirectory();
+        } finally {
+            restarted.shutdown();
+        }
+    }
     @Test
     void privateSessionInheritsTemplateEnvironment() {
         BrowserSessionManager manager = manager();

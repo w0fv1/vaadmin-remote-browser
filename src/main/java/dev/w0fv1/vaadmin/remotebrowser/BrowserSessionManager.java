@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -110,24 +111,31 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     @Override
     public RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
-        try (PrivateBrowserProfile profile = createPrivateProfile(templateProfile)) {
-            return profile.open(url, proxyMode);
-        }
+        return openExclusive(profiles.acquirePrivate(environments.read(templateProfile)), url, proxyMode);
     }
 
     @Override
-    public PrivateBrowserProfile createPrivateProfile(BrowserProfileId templateProfile) {
-        BrowserEnvironmentProfile template = environments.read(templateProfile);
-        return new PrivateBrowserProfile(this, profiles.acquirePrivate(template));
+    public RemoteBrowserSession openWindow(UUID windowId, String url, BrowserProxyMode proxyMode) {
+        return openExclusive(profiles.acquireWindow(windowId), url, proxyMode);
     }
 
-    RemoteBrowserSession openPrivate(BrowserProfileLease lease, String url, BrowserProxyMode proxyMode) {
+    @Override
+    public Path windowRoot() {
+        return profiles.windowRoot();
+    }
+
+    @Override
+    public void deleteWindow(UUID windowId) {
+        profiles.deleteWindow(windowId);
+    }
+
+    private RemoteBrowserSession openExclusive(BrowserProfileLease lease, String url, BrowserProxyMode proxyMode) {
         BrowserSession session = createSession(lease, url, proxyMode);
         sessions.put(session.id(), session);
-        return new RemoteBrowserSession(session, () -> closePrivate(session));
+        return new RemoteBrowserSession(session, () -> closeExclusive(session));
     }
 
-    private void closePrivate(BrowserSession session) {
+    private void closeExclusive(BrowserSession session) {
         sessions.remove(session.id());
         session.close();
     }

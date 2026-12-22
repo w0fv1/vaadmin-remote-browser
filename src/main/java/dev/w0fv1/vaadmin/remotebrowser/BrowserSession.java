@@ -367,6 +367,17 @@ final class BrowserSession {
         });
     }
 
+    void navigate(String url) {
+        String target = normalizeUrl(url);
+        submit(() -> {
+            BrowserTab tab = tabs.get(activeTabId);
+            if (tab == null) throw new IllegalStateException("浏览器页面已关闭");
+            tab.navigateAndWait(target);
+            publish();
+            return null;
+        });
+    }
+
     public void historyBack() {
         stepHistory(-1);
     }
