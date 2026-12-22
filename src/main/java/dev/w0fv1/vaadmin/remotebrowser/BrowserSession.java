@@ -22,6 +22,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -65,6 +66,7 @@ final class BrowserSession {
     private final ExecutorService captureLane;
     private final ExecutorService navigationLane;
     private final AtomicBoolean capturePending = new AtomicBoolean();
+    private final AtomicInteger viewers = new AtomicInteger();
     private final AtomicReference<BrowserInput> pendingMove = new AtomicReference<>();
     private final AtomicBoolean moveScheduled = new AtomicBoolean();
     private final Object lifecycleLock = new Object();
@@ -128,6 +130,18 @@ final class BrowserSession {
 
     public String id() {
         return id;
+    }
+
+    void viewerConnected() {
+        viewers.incrementAndGet();
+    }
+
+    void viewerDisconnected() {
+        viewers.decrementAndGet();
+    }
+
+    boolean hasViewers() {
+        return viewers.get() > 0;
     }
 
     void initialize(String url) {

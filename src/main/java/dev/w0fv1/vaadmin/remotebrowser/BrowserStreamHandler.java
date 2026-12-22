@@ -125,6 +125,7 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
         String sentCursor = "";
         StreamMetrics metrics = new StreamMetrics();
         TrafficShaper shaper = new TrafficShaper();
+        browser.viewerConnected();
         try {
             while (socket.isOpen()) {
                 BrowserSession.TabsState state = browser.state();
@@ -168,6 +169,7 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
             System.getLogger(BrowserStreamHandler.class.getName()).log(System.Logger.Level.WARNING, "Browser stream failed", failure);
             closeQuietly(socket);
         } finally {
+            browser.viewerDisconnected();
             browser.releasePressedButton();
         }
     }

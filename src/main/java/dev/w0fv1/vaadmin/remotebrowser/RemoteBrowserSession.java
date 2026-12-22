@@ -18,6 +18,10 @@ public final class RemoteBrowserSession implements AutoCloseable {
         return session.id();
     }
 
+    public boolean hasViewers() {
+        return !closed.get() && session.hasViewers();
+    }
+
     public BrowserProfileId profileId() {
         return new BrowserProfileId(session.browserInfo().profileId());
     }
