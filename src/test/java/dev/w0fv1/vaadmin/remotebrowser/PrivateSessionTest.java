@@ -159,6 +159,44 @@ final class PrivateSessionTest {
         }
     }
     @Test
+    void unrelatedBrowserTargetCannotReplaceWindowPage() {
+        BrowserRuntimeProperties properties = new BrowserRuntimeProperties(
+                BrowserMode.HEADLESS, BrowserChannel.CHROME, profileRoot, null);
+        BrowserProfileRegistry registry = new BrowserProfileRegistry(
+                profileRoot, new BrowserEnvironmentStore(properties, MAPPER));
+        BrowserProfileLease lease = registry.acquireWindow(UUID.randomUUID());
+        BrowserRuntime runtime = new BrowserRuntime(properties, MAPPER);
+        try (ChromeBrowser browser = runtime.launch(lease.directory(), lease.environment(), BrowserProxyMode.DIRECT)) {
+            BrowserSession session = new BrowserSession(
+                     UUID.randomUUID().toString(), browser, MAPPER, properties.mode(), properties.channel(),
+                     properties.mediaPolicy(), lease, runtime.userAgent());
+            try {
+                session.initialize(baseUrl + "/#/login");
+                await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                        assertThat(session.evaluate("location.hash").asString()).isEqualTo("#/login"));
+                String intendedTab = session.state().activeTabId();
+                var parameters = MAPPER.createObjectNode().put("url", "chrome://newtab/");
+                browser.call("Target.createTarget", parameters);
+                await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+                    assertThat(session.state().activeTabId()).isEqualTo(intendedTab);
+                    assertThat(session.evaluate("location.hash").asString()).isEqualTo("#/login");
+                });
+                session.evaluate("window.open('/popup', '_blank', 'noopener'); true");
+                await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                        assertThat(session.evaluate("location.pathname").asString()).isEqualTo("/popup"));
+                String popup = session.state().activeTabId();
+                session.evaluate("setTimeout(() => window.close(), 0); true");
+                await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+                    assertThat(session.state().tabs()).noneMatch(tab -> tab.id().equals(popup));
+                    assertThat(session.browserInfo().lastFailure()).isNull();
+                });
+            } finally {
+                session.close();
+            }
+        }
+    }
+
+    @Test
     void privateSessionInheritsTemplateEnvironment() {
         BrowserSessionManager manager = manager();
         manager.saveEnvironment(BrowserEnvironmentProfile.managedProfile(

@@ -150,7 +150,7 @@ final class BrowserSession {
             browser.connection().on("Target.targetCreated", event -> {
                 JsonNode info = event.path("targetInfo");
                 if (!"page".equals(info.path("type").asString(""))) return;
-                discoverTarget(info.path("targetId").asString(""));
+                discoverTarget(info.path("targetId").asString(""), info.path("openerId").asString(""));
             });
             browser.connection().on("Target.targetDestroyed", event -> {
                 String targetId = event.path("targetId").asString("");
@@ -640,10 +640,15 @@ final class BrowserSession {
         tab.applyTargetInfo(session.call("Target.getTargetInfo", null).path("targetInfo"));
         tab.onLoad(() -> execute(() -> {
             if (tabs.get(tab.id()) != tab) return;
-            tab.markLoaded();
-            tab.refresh();
-            tab.refreshHistory();
-            publish();
+            try {
+                tab.markLoaded();
+                tab.refresh();
+                tab.refreshHistory();
+                publish();
+            } catch (CdpException failure) {
+                if (pageTargets().contains(tab.targetId())) throw failure;
+                removeClosedTarget(tab.targetId());
+            }
         }));
         tabs.put(tab.id(), tab);
         tabsByTarget.put(targetId, tab);
@@ -658,17 +663,17 @@ final class BrowserSession {
         if (active.refresh()) publish();
     }
 
-    private void discoverTarget(String targetId) {
+    private void discoverTarget(String targetId, String openerId) {
         execute(() -> {
-            boolean known = tabsByTarget.containsKey(targetId);
+            if (tabsByTarget.containsKey(targetId)) return;
             BrowserTab tab;
             try {
                 tab = register(targetId);
             } catch (RuntimeException failure) {
-                recordFailure("attach", failure);
+                if (pageTargets().contains(targetId)) recordFailure("attach", failure);
                 return;
             }
-            if (known) return;
+            if (activeTabId != null && !tabsByTarget.containsKey(openerId)) return;
             activeTabId = tab.id();
             tab.activate();
             tab.resize(viewportWidth, viewportHeight);

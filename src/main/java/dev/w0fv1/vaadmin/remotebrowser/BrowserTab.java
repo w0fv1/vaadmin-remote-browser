@@ -99,11 +99,17 @@ final class BrowserTab {
     }
 
     void refreshHistory() {
-        JsonNode history = session.call("Page.getNavigationHistory", null);
-        int current = history.path("currentIndex").asInt();
-        int size = history.path("entries").size();
-        canGoBack = current > 0;
-        canGoForward = current >= 0 && current < size - 1;
+        try {
+            JsonNode history = session.call("Page.getNavigationHistory", null);
+            int current = history.path("currentIndex").asInt();
+            int size = history.path("entries").size();
+            canGoBack = current > 0;
+            canGoForward = current >= 0 && current < size - 1;
+        } catch (CdpException failure) {
+            if (!failure.inactivePage()) throw failure;
+            canGoBack = false;
+            canGoForward = false;
+        }
     }
 
     void stepHistory(int delta) {
