@@ -110,9 +110,19 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     @Override
     public RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
-        java.util.Objects.requireNonNull(proxyMode);
+        try (PrivateBrowserProfile profile = createPrivateProfile(templateProfile)) {
+            return profile.open(url, proxyMode);
+        }
+    }
+
+    @Override
+    public PrivateBrowserProfile createPrivateProfile(BrowserProfileId templateProfile) {
         BrowserEnvironmentProfile template = environments.read(templateProfile);
-        BrowserSession session = createSession(profiles.acquirePrivate(template), url, proxyMode);
+        return new PrivateBrowserProfile(this, profiles.acquirePrivate(template));
+    }
+
+    RemoteBrowserSession openPrivate(BrowserProfileLease lease, String url, BrowserProxyMode proxyMode) {
+        BrowserSession session = createSession(lease, url, proxyMode);
         sessions.put(session.id(), session);
         return new RemoteBrowserSession(session, () -> closePrivate(session));
     }

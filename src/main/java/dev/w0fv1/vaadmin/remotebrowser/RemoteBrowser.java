@@ -24,6 +24,8 @@ public interface RemoteBrowser {
 
     RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode);
 
+    PrivateBrowserProfile createPrivateProfile(BrowserProfileId templateProfile);
+
     default BrowserResource loadResource(String url, String contentTypePrefix, BrowserProxyMode proxyMode) {
         try (RemoteBrowserSession session = openPrivate(BrowserProfileId.DEFAULT, "about:blank", proxyMode)) {
             return session.loadResource(url, contentTypePrefix);

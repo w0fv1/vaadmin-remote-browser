@@ -109,6 +109,32 @@ final class PrivateSessionTest {
     }
 
     @Test
+    void privateProfileRetainsStorageAcrossPagesAndIsolatesOtherProfiles() throws Exception {
+        BrowserSessionManager manager = manager();
+        try (PrivateBrowserProfile profile = manager.createPrivateProfile(BrowserProfileId.DEFAULT);
+             PrivateBrowserProfile other = manager.createPrivateProfile(BrowserProfileId.DEFAULT)) {
+            BrowserProfileId id;
+            try (RemoteBrowserSession login = profile.open(baseUrl, BrowserProxyMode.DIRECT)) {
+                id = login.profileId();
+                login.evaluate("localStorage.setItem('retained', 'saved')");
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> profile.open(baseUrl, BrowserProxyMode.DIRECT))
+                        .isInstanceOf(IllegalStateException.class);
+            }
+            try (RemoteBrowserSession query = profile.open(baseUrl, BrowserProxyMode.DIRECT);
+                 RemoteBrowserSession isolated = other.open(baseUrl, BrowserProxyMode.DIRECT)) {
+                assertThat(query.profileId()).isEqualTo(id);
+                assertThat(query.evaluate("localStorage.getItem('retained')").asString()).isEqualTo("saved");
+                assertThat(isolated.profileId()).isNotEqualTo(id);
+                assertThat(isolated.evaluate("localStorage.getItem('retained')").isNull()).isTrue();
+            }
+            assertThat(privateDirectories()).isEqualTo(2);
+        } finally {
+            manager.shutdown();
+        }
+        assertThat(privateDirectories()).isZero();
+    }
+
+    @Test
     void privateSessionInheritsTemplateEnvironment() {
         BrowserSessionManager manager = manager();
         manager.saveEnvironment(BrowserEnvironmentProfile.managedProfile(
