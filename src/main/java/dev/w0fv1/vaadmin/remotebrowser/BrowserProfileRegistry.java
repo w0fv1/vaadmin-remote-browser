@@ -28,7 +28,29 @@ final class BrowserProfileRegistry {
         if (!directory.startsWith(root) || directory.equals(root)) {
             throw new IllegalArgumentException("浏览器配置路径无效");
         }
-        BrowserEnvironmentProfile environment = environments.read(identifier);
+        return acquirePersistent(directory, environments.read(identifier));
+    }
+
+    Path windowRoot() {
+        return root.resolve("windows");
+    }
+
+    BrowserProfileLease acquireWindow(UUID id) {
+        BrowserProfileId identifier = new BrowserProfileId(id.toString());
+        return acquirePersistent(windowRoot().resolve(identifier.value()).resolve("profile"),
+                BrowserEnvironmentProfile.nativeProfile(identifier));
+    }
+
+    void deleteWindow(UUID id) {
+        Path directory = windowRoot().resolve(id.toString());
+        if (!Files.exists(directory)) return;
+        acquireWindow(id).close();
+        delete(directory);
+        if (Files.exists(directory)) throw new IllegalStateException("无法删除浏览器窗口: " + id);
+    }
+
+    private BrowserProfileLease acquirePersistent(Path directory, BrowserEnvironmentProfile environment) {
+        String profileId = environment.profileId().value();
         try {
             Files.createDirectories(directory);
             FileChannel owner = FileChannel.open(directory.resolve(".profile.lock"),

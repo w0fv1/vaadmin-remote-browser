@@ -22,7 +22,7 @@ final class BundledBrowser {
                 : Path.of(configured).toAbsolutePath().normalize();
     }
 
-    static synchronized Path executable() {
+    static Path executable() {
         try {
             JsonNode lock = lock();
             String platform = platform();

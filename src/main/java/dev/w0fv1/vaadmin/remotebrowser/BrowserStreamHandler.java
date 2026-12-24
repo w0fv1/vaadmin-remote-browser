@@ -98,6 +98,7 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
         try {
             send(socket, new TextMessage(mapper.writeValueAsString(message)));
         } catch (Exception failure) {
+            System.getLogger(BrowserStreamHandler.class.getName()).log(System.Logger.Level.WARNING, "Clipboard response failed", failure);
             closeQuietly(socket);
         }
     }
@@ -111,7 +112,8 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
     private static void closeQuietly(WebSocketSession socket) {
         try {
             socket.close();
-        } catch (Exception ignored) {
+        } catch (Exception failure) {
+            System.getLogger(BrowserStreamHandler.class.getName()).log(System.Logger.Level.DEBUG, "WebSocket close failed", failure);
         }
     }
 
@@ -123,6 +125,7 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
         String sentCursor = "";
         StreamMetrics metrics = new StreamMetrics();
         TrafficShaper shaper = new TrafficShaper();
+        browser.viewerConnected();
         try {
             while (socket.isOpen()) {
                 BrowserSession.TabsState state = browser.state();
@@ -163,11 +166,10 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (Exception failure) {
-            try {
-                socket.close();
-            } catch (Exception ignored) {
-            }
+            System.getLogger(BrowserStreamHandler.class.getName()).log(System.Logger.Level.WARNING, "Browser stream failed", failure);
+            closeQuietly(socket);
         } finally {
+            browser.viewerDisconnected();
             browser.releasePressedButton();
         }
     }

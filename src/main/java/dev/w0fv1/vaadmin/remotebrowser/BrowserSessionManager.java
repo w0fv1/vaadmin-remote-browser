@@ -5,7 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.ArrayList;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -76,7 +76,7 @@ final class BrowserSessionManager implements RemoteBrowser {
     }
 
     @Override
-    public synchronized RemoteBrowserSession open(BrowserProfileId profileId, String url) {
+    public RemoteBrowserSession open(BrowserProfileId profileId, String url) {
         return open(profileId, url, BrowserProxyMode.SYSTEM);
     }
 
@@ -110,22 +110,32 @@ final class BrowserSessionManager implements RemoteBrowser {
     }
 
     @Override
-    public synchronized RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
-        java.util.Objects.requireNonNull(proxyMode);
-        BrowserEnvironmentProfile template = environments.read(templateProfile);
-        BrowserProfileLease lease = profiles.acquirePrivate(template);
-        BrowserSession session;
-        try {
-            session = createSession(lease, url, proxyMode);
-        } catch (RuntimeException failure) {
-            lease.close();
-            throw failure;
-        }
-        sessions.put(session.id(), session);
-        return new RemoteBrowserSession(session, () -> closePrivate(session));
+    public RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode) {
+        return openExclusive(profiles.acquirePrivate(environments.read(templateProfile)), url, proxyMode);
     }
 
-    private void closePrivate(BrowserSession session) {
+    @Override
+    public RemoteBrowserSession openWindow(UUID windowId, String url, BrowserProxyMode proxyMode) {
+        return openExclusive(profiles.acquireWindow(windowId), url, proxyMode);
+    }
+
+    @Override
+    public Path windowRoot() {
+        return profiles.windowRoot();
+    }
+
+    @Override
+    public void deleteWindow(UUID windowId) {
+        profiles.deleteWindow(windowId);
+    }
+
+    private RemoteBrowserSession openExclusive(BrowserProfileLease lease, String url, BrowserProxyMode proxyMode) {
+        BrowserSession session = createSession(lease, url, proxyMode);
+        sessions.put(session.id(), session);
+        return new RemoteBrowserSession(session, () -> closeExclusive(session));
+    }
+
+    private void closeExclusive(BrowserSession session) {
         sessions.remove(session.id());
         session.close();
     }
@@ -155,7 +165,7 @@ final class BrowserSessionManager implements RemoteBrowser {
                     try {
                         browser.close();
                     } catch (RuntimeException closeFailure) {
-                        log.warn("启动失败后无法关闭浏览器: {}", closeFailure.getMessage());
+                        log.warn("启动失败后无法关闭浏览器", closeFailure);
                     }
                 }
                 lease.close();
@@ -189,10 +199,7 @@ final class BrowserSessionManager implements RemoteBrowser {
     void shutdown() {
         List<BrowserSession> closing;
         synchronized (this) {
-            closing = new ArrayList<>(sessions.size());
-            for (BrowserSession session : sessions.values()) {
-                closing.add(session);
-            }
+            closing = List.copyOf(sessions.values());
             sharedSessions.clear();
             sessions.clear();
         }

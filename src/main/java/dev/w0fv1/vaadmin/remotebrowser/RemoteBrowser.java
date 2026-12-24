@@ -1,6 +1,8 @@
 package dev.w0fv1.vaadmin.remotebrowser;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 
 public interface RemoteBrowser {
     List<BrowserProfileId> profiles();
@@ -23,6 +25,12 @@ public interface RemoteBrowser {
     }
 
     RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode);
+
+    RemoteBrowserSession openWindow(UUID windowId, String url, BrowserProxyMode proxyMode);
+
+    Path windowRoot();
+
+    void deleteWindow(UUID windowId);
 
     default BrowserResource loadResource(String url, String contentTypePrefix, BrowserProxyMode proxyMode) {
         try (RemoteBrowserSession session = openPrivate(BrowserProfileId.DEFAULT, "about:blank", proxyMode)) {

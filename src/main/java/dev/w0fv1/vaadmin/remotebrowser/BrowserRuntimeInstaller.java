@@ -6,17 +6,14 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.zip.ZipInputStream;
-import java.nio.channels.FileLock;
 import java.util.stream.Stream;
 
 final class BrowserRuntimeInstaller {
@@ -38,35 +35,31 @@ final class BrowserRuntimeInstaller {
             Path destination = cacheRoot.resolve(sha256);
             Path executable = destination.resolve(executableName);
             if (Files.isRegularFile(executable)) return executable;
-            try (FileChannel lockChannel = FileChannel.open(cacheRoot.resolve(sha256 + ".lock"),
-                    StandardOpenOption.CREATE, StandardOpenOption.WRITE); FileLock lock = lockChannel.lock()) {
-                if (Files.isRegularFile(executable)) return executable;
-                Path staging = Files.createTempDirectory(cacheRoot, "extract-");
-                try {
-                    Path archive = staging.resolve("runtime.zip");
-                    if (bundledArchive != null) {
-                        try (InputStream input = bundledArchive) {
-                            Files.copy(input, archive);
-                        }
-                    } else {
-                        download(downloadUrl, archive);
+            Path staging = Files.createTempDirectory(cacheRoot, "extract-");
+            try {
+                Path archive = staging.resolve("runtime.zip");
+                if (bundledArchive != null) {
+                    try (InputStream input = bundledArchive) {
+                        Files.copy(input, archive);
                     }
-                    if (!sha256.equals(digest(archive))) throw new IllegalStateException("浏览器运行时校验失败");
-                    BundledBrowser.extract(archive, staging);
-                    Files.delete(archive);
-                    for (String binary : new String[]{executableName, "chrome_crashpad_handler", "chrome_sandbox"}) {
-                        Path file = staging.resolve(binary);
-                        if (Files.exists(file) && !file.toFile().setExecutable(true, true)) {
-                            throw new IOException("无法设置浏览器执行权限: " + file);
-                        }
+                } else {
+                    download(downloadUrl, archive);
+                }
+                if (!sha256.equals(digest(archive))) throw new IllegalStateException("浏览器运行时校验失败");
+                BundledBrowser.extract(archive, staging);
+                Files.delete(archive);
+                for (String binary : new String[]{executableName, "chrome_crashpad_handler", "chrome_sandbox"}) {
+                    Path file = staging.resolve(binary);
+                    if (Files.exists(file) && !file.toFile().setExecutable(true, true)) {
+                        throw new IOException("无法设置浏览器执行权限: " + file);
                     }
-                    if (executableName.endsWith(".exe")) grantBrowserPackageAccess(staging);
-                    Files.move(staging, destination, StandardCopyOption.ATOMIC_MOVE);
-                } finally {
-                    if (Files.exists(staging)) {
-                        try (Stream<Path> paths = Files.walk(staging)) {
-                            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
-                        }
+                }
+                if (executableName.endsWith(".exe")) grantBrowserPackageAccess(staging);
+                Files.move(staging, destination, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                if (Files.exists(staging)) {
+                    try (Stream<Path> paths = Files.walk(staging)) {
+                        for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
                     }
                 }
             }

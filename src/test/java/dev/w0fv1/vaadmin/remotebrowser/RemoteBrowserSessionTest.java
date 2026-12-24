@@ -27,6 +27,12 @@ final class RemoteBrowserSessionTest {
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> first.evaluate("throw new Error('fixture failure')"))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("fixture failure");
 
+            first.evaluate("Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {readText: () => Promise.reject(new Error('private clipboard diagnostics'))}})");
+            assertThat(first.session().clipboardText()).isEmpty();
+            assertThat(first.session().browserInfo().lastFailure().operation()).isEqualTo("clipboard");
+            assertThat(first.session().browserInfo().lastFailure().message()).isEqualTo("无法读取远端剪贴板，请检查浏览器权限");
+            assertThat(first.session().browserInfo().lastFailure().message()).doesNotContain("private clipboard diagnostics");
+
             assertThat(second.session().id()).isEqualTo(first.session().id());
             assertThat(first.session().browserInfo().contextOpen()).isTrue();
 

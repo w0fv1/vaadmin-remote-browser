@@ -86,30 +86,34 @@ final class ChromeProcess implements AutoCloseable {
         shutdown(Duration.ZERO);
     }
 
-    private static List<String> awaitPort(
+    static List<String> awaitPort(
             Process process,
             Path portFile,
             Duration timeout,
             BrowserOutputCollector output) {
         long deadline = System.nanoTime() + timeout.toNanos();
+        IOException lastFailure = null;
         while (true) {
             if (!process.isAlive()) {
                 throw new IllegalStateException(
-                        "浏览器进程提前退出 (" + process.exitValue() + "): " + output.tail());
+                        "浏览器进程提前退出 (" + process.exitValue() + "): " + output.tail(), lastFailure);
             }
             try {
                 List<String> lines = Files.readAllLines(portFile);
                 if (lines.size() >= 2 && !lines.get(1).isBlank()) return lines;
-            } catch (IOException ignored) {
+            } catch (IOException failure) {
+                lastFailure = failure;
             }
             if (System.nanoTime() > deadline) {
-                throw new IllegalStateException("浏览器调试端口未就绪: " + output.tail());
+                throw new IllegalStateException("浏览器调试端口未就绪: " + output.tail(), lastFailure);
             }
             try {
                 Thread.sleep(POLL_MILLIS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                throw new IllegalStateException("等待浏览器调试端口时被中断", interrupted);
+                IllegalStateException failure = new IllegalStateException("等待浏览器调试端口时被中断", interrupted);
+                if (lastFailure != null) failure.addSuppressed(lastFailure);
+                throw failure;
             }
         }
     }

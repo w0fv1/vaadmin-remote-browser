@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -77,6 +78,27 @@ final class BrowserProfileRegistryTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void windowDirectorySurvivesLeaseAndRegistryRestart() throws Exception {
+        UUID id = UUID.randomUUID();
+        BrowserProfileRegistry first = new BrowserProfileRegistry(root, store());
+        Path directory = root.resolve("windows").resolve(id.toString());
+        try (BrowserProfileLease lease = first.acquireWindow(id)) {
+            assertThat(lease.directory()).isEqualTo(directory.resolve("profile"));
+            Files.writeString(lease.directory().resolve("state"), "saved");
+            Files.writeString(directory.resolve("window.json"), "{}");
+            BrowserProfileRegistry second = new BrowserProfileRegistry(root, store());
+            assertThatThrownBy(() -> second.acquireWindow(id)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> second.deleteWindow(id)).isInstanceOf(IllegalStateException.class);
+        }
+        BrowserProfileRegistry restarted = new BrowserProfileRegistry(root, store());
+        try (BrowserProfileLease lease = restarted.acquireWindow(id)) {
+            assertThat(Files.readString(lease.directory().resolve("state"))).isEqualTo("saved");
+            assertThat(directory.resolve("window.json")).exists();
+        }
+        restarted.deleteWindow(id);
+        assertThat(directory).doesNotExist();
+    }
     private BrowserEnvironmentStore store() {
         return new BrowserEnvironmentStore(
                 new BrowserRuntimeProperties(BrowserMode.HEADED, BrowserChannel.CHROME, root, null),

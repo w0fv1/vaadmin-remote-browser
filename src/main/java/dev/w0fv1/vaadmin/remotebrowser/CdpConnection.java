@@ -37,7 +37,6 @@ final class CdpConnection implements AutoCloseable {
     private final Map<String, List<Consumer<JsonNode>>> handlers = new ConcurrentHashMap<>();
     private final AtomicLong identifiers = new AtomicLong();
     private final Object writeLock = new Object();
-    private final Object fragmentLock = new Object();
     private final StringBuilder fragment = new StringBuilder();
     private volatile WebSocket socket;
     private volatile boolean open = true;
@@ -107,21 +106,6 @@ final class CdpConnection implements AutoCloseable {
         }
     }
 
-    void send(String method, ObjectNode parameters) {
-        ObjectNode message = mapper.createObjectNode();
-        message.put("method", method);
-        if (parameters != null && !parameters.isEmpty()) message.set("params", parameters);
-        write(mapper.writeValueAsString(message));
-    }
-
-    void send(String sessionId, String method, ObjectNode parameters) {
-        ObjectNode message = mapper.createObjectNode();
-        message.put("method", method);
-        message.put("sessionId", sessionId);
-        if (parameters != null && !parameters.isEmpty()) message.set("params", parameters);
-        write(mapper.writeValueAsString(message));
-    }
-
     void on(String method, Consumer<JsonNode> handler) {
         handlers.computeIfAbsent(method, key -> new CopyOnWriteArrayList<>()).add(handler);
     }
@@ -135,7 +119,7 @@ final class CdpConnection implements AutoCloseable {
 
     @Override
     public void close() {
-        shutdown("CDP 连接已关闭");
+        shutdown(new IllegalStateException("CDP 连接已关闭"));
     }
 
     private void write(String message) {
@@ -171,10 +155,9 @@ final class CdpConnection implements AutoCloseable {
         return registered == null ? List.of() : registered;
     }
 
-    private void shutdown(String reason) {
+    private void shutdown(IllegalStateException failure) {
         if (!open) return;
         open = false;
-        IllegalStateException failure = new IllegalStateException(reason);
         pending.values().forEach(future -> future.completeExceptionally(failure));
         pending.clear();
         WebSocket current = socket;
@@ -200,13 +183,10 @@ final class CdpConnection implements AutoCloseable {
         @Override
         public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
             webSocket.request(1);
-            String message;
-            synchronized (fragmentLock) {
-                fragment.append(data);
-                if (!last) return null;
-                message = fragment.toString();
-                fragment.setLength(0);
-            }
+            fragment.append(data);
+            if (!last) return null;
+            String message = fragment.toString();
+            fragment.setLength(0);
             try {
                 events.execute(() -> handle(message));
             } catch (RejectedExecutionException ignored) {
@@ -216,13 +196,14 @@ final class CdpConnection implements AutoCloseable {
 
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            shutdown("CDP 连接已关闭");
+            shutdown(new IllegalStateException("CDP 连接已关闭"));
             return null;
         }
 
         @Override
         public void onError(WebSocket webSocket, Throwable failure) {
-            shutdown("CDP 连接异常: " + failure.getMessage());
+            System.getLogger(CdpConnection.class.getName()).log(System.Logger.Level.WARNING, "CDP 连接异常", failure);
+            shutdown(new IllegalStateException("CDP 连接异常: " + failure.getMessage(), failure));
         }
     }
 }
