@@ -5,7 +5,7 @@ plugins {
     `maven-publish`
 }
 
-group = "dev.w0fv1"
+group = "cn.firco"
 version = "0.4.0"
 
 java {

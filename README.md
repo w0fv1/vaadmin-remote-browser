@@ -35,7 +35,7 @@ byte[] bytes = image.content();
 
 ## 接入与分发
 
-库具有独立版本和 Maven publication，坐标为 `dev.w0fv1:vaadmin-remote-browser`，版本以 [构建文件](build.gradle.kts) 为准。这里不假定该版本已发布到 Maven Central。
+库具有独立版本和 Maven publication，坐标为 `cn.firco:vaadmin-remote-browser`，版本以 [构建文件](build.gradle.kts) 为准。这里不假定该版本已发布到 Maven Central。
 
 本地安装：
 
