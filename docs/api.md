@@ -2,17 +2,17 @@
 
 [文档首页](../README.md) · [运行配置](runtime.md)
 
-公开 API 位于 `dev.w0fv1.vaadmin.remotebrowser`。这是 Java API；WebSocket 用于组件画面与输入，库没有提供独立的 HTTP REST 下载服务。
+公开 API 位于 `cn.firco.vaadmin.remotebrowser`。这是 Java API；WebSocket 用于组件画面与输入，库没有提供独立的 HTTP REST 下载服务。
 
 ## 入口
 
 | 类型 | 用途 |
 | --- | --- |
-| [RemoteBrowser](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowser.java) | 注入门面：会话、环境画像、一次性资源读取 |
-| [RemoteBrowserSession](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserSession.java) | AutoCloseable 会话：标识、脚本执行、资源读取、释放 |
-| [RemoteBrowserViewer](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserViewer.java) | 带启动与配置入口的 Vaadin 组件 |
-| [BrowserStreamComponent](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserStreamComponent.java) | 用于自定义布局的画面与输入组件 |
-| [BrowserResource](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserResource.java) | 最终 URL、MIME、原始字节 |
+| [RemoteBrowser](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowser.java) | 注入门面：会话、环境画像、一次性资源读取 |
+| [RemoteBrowserSession](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserSession.java) | AutoCloseable 会话：标识、脚本执行、资源读取、释放 |
+| [RemoteBrowserViewer](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserViewer.java) | 带启动与配置入口的 Vaadin 组件 |
+| [BrowserStreamComponent](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserStreamComponent.java) | 用于自定义布局的画面与输入组件 |
+| [BrowserResource](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserResource.java) | 最终 URL、MIME、原始字节 |
 
 ## 创建与释放会话
 
@@ -23,11 +23,11 @@ RemoteBrowserSession isolated = browser.openPrivate(BrowserProfileId.DEFAULT, "h
 
 `open` 复用 Profile 的持久化状态；同一 Profile 的句柄共享浏览器，最后一个句柄关闭才释放进程。`openPrivate` 创建独立临时目录，关闭后删除状态。两者都必须由调用方管理 `close()`，不要在交互完成前关闭会话。
 
-`profiles()` 列举配置，`environment(profileId)` 读取环境画像，`saveEnvironment(environment)` 保存画像，`isOpen(profileId)` 查询活动状态。画像在新建会话时生效；字段定义见 [BrowserEnvironmentProfile](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserEnvironmentProfile.java)。
+`profiles()` 列举配置，`environment(profileId)` 读取环境画像，`saveEnvironment(environment)` 保存画像，`isOpen(profileId)` 查询活动状态。画像在新建会话时生效；字段定义见 [BrowserEnvironmentProfile](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserEnvironmentProfile.java)。
 
 ## 持久化窗口
 
-[窗口生命周期 API](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowser.java) 使用宿主提供的 UUID，窗口数据位于 `browser.remote.profile-root` 下的 `windows/<uuid>/profile`。关闭会话后可以用同一 UUID 恢复。删除窗口前关闭活动会话。
+[窗口生命周期 API](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowser.java) 使用宿主提供的 UUID，窗口数据位于 `browser.remote.profile-root` 下的 `windows/<uuid>/profile`。关闭会话后可以用同一 UUID 恢复。删除窗口前关闭活动会话。
 
 ## 关闭代理
 
@@ -80,6 +80,6 @@ try (var session = browser.openPrivate(BrowserProfileId.DEFAULT, "about:blank", 
 
 该方法导航当前页面，让真实浏览器执行页面脚本，然后读取符合 MIME 前缀的成功响应体。应使用专用资源会话，避免替换用户正在操作的页面。它是阻塞 API，适合在虚拟线程中调用；不要阻塞 Vaadin UI 锁。
 
-支持 HTTP(S)，返回实际文件字节而非截图；不会自动完成人工验证码，也不保证所有下载或挑战页面都支持。当前等待和体积限制以 [BrowserResourceLoader](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserResourceLoader.java) 为准，失败抛出异常。同一会话的资源读取串行执行。库不缓存结果，缓存策略与向前端提供下载响应由宿主负责。
+支持 HTTP(S)，返回实际文件字节而非截图；不会自动完成人工验证码，也不保证所有下载或挑战页面都支持。当前等待和体积限制以 [BrowserResourceLoader](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserResourceLoader.java) 为准，失败抛出异常。同一会话的资源读取串行执行。库不缓存结果，缓存策略与向前端提供下载响应由宿主负责。
 
-行为验证入口：[BrowserResourceTest](../src/test/java/dev/w0fv1/vaadmin/remotebrowser/BrowserResourceTest.java)、[BrowserSessionContractTest](../src/test/java/dev/w0fv1/vaadmin/remotebrowser/BrowserSessionContractTest.java)、[BrowserStreamLayoutTest](../src/test/java/dev/w0fv1/vaadmin/remotebrowser/BrowserStreamLayoutTest.java)。
+行为验证入口：[BrowserResourceTest](../src/test/java/cn/firco/vaadmin/remotebrowser/BrowserResourceTest.java)、[BrowserSessionContractTest](../src/test/java/cn/firco/vaadmin/remotebrowser/BrowserSessionContractTest.java)、[BrowserStreamLayoutTest](../src/test/java/cn/firco/vaadmin/remotebrowser/BrowserStreamLayoutTest.java)。
