@@ -246,6 +246,11 @@ final class BrowserTab {
         error = "";
     }
 
+    void failNavigation(String message) {
+        loading = false;
+        error = message;
+    }
+
     void activate() {
         ObjectNode parameters = mapper.createObjectNode();
         parameters.put("targetId", targetId);

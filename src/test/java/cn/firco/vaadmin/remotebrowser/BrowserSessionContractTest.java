@@ -84,6 +84,10 @@ final class BrowserSessionContractTest {
         BrowserSessionManager manager = manager(BrowserMode.HEADLESS);
         try (RemoteBrowserSession lease = manager.openPrivate(BrowserProfileId.DEFAULT, baseUrl, BrowserProxyMode.SYSTEM)) {
             BrowserSession session = lease.session();
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                session.capture();
+                assertThat(session.state().tabs().getFirst().loading()).isFalse();
+            });
             try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
                 for (int i = 0; i < 5; i++) {
                     Future<BrowserFrame> pending = worker.submit(session::capture);
@@ -260,6 +264,42 @@ final class BrowserSessionContractTest {
         } finally {
             if (lease != null) lease.close();
             manager.shutdown();
+        }
+    }
+
+    @Test
+    void openingWindowDoesNotWaitForPageResponse() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        HttpServer slow = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        slow.createContext("/", exchange -> {
+            try (exchange) {
+                try {
+                    release.await(20, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                byte[] body = "<html><head><title>loaded</title></head><body>loaded</body></html>"
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        slow.start();
+        BrowserSessionManager manager = manager(BrowserMode.HEADLESS);
+        try (RemoteBrowserSession lease = manager.open(
+                new BrowserProfileId("nonblocking-open"), "http://127.0.0.1:" + slow.getAddress().getPort() + "/")) {
+            BrowserSession session = lease.session();
+            assertThat(session.state().tabs().getFirst().loading()).isTrue();
+            release.countDown();
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                session.capture();
+                assertThat(session.browserInfo().activeTitle()).isEqualTo("loaded");
+            });
+        } finally {
+            release.countDown();
+            manager.shutdown();
+            slow.stop(0);
         }
     }
 

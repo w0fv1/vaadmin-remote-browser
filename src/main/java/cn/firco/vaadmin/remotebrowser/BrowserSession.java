@@ -146,7 +146,7 @@ final class BrowserSession {
 
     void initialize(String url) {
         String target = normalizeUrl(url);
-        submit(() -> {
+        BrowserTab tab = submit(() -> {
             browser.connection().on("Target.targetCreated", event -> {
                 JsonNode info = event.path("targetInfo");
                 if (!"page".equals(info.path("type").asString(""))) return;
@@ -161,18 +161,20 @@ final class BrowserSession {
             browser.call("Target.setDiscoverTargets", discover);
             List<String> targets = pageTargets();
             for (int index = 1; index < targets.size(); index++) closeTarget(targets.get(index));
+            BrowserTab active;
             if (targets.isEmpty()) {
-                createTab(target);
-                return null;
+                active = createBlankTab();
+            } else {
+                active = register(targets.getFirst());
+                activeTabId = active.id();
+                active.activate();
+                active.resize(viewportWidth, viewportHeight);
             }
-            BrowserTab tab = register(targets.getFirst());
-            activeTabId = tab.id();
-            tab.activate();
-            tab.resize(viewportWidth, viewportHeight);
-            tab.navigate(target);
+            active.startNavigation(target);
             publish();
-            return null;
+            return active;
         });
+        navigateLater(tab, () -> tab.navigate(target));
     }
 
     public TabsState state() {
@@ -363,7 +365,7 @@ final class BrowserSession {
             if (tab == null) return;
             tab.startNavigation(target);
             publish();
-            navigateLater(() -> tab.navigate(target));
+            navigateLater(tab, () -> tab.navigate(target));
         });
     }
 
@@ -390,7 +392,7 @@ final class BrowserSession {
         String tabId = activeTabId;
         execute(() -> {
             BrowserTab tab = tabs.get(tabId);
-            if (tab != null) navigateLater(tab::reload);
+            if (tab != null) navigateLater(tab, tab::reload);
         });
     }
 
@@ -403,6 +405,22 @@ final class BrowserSession {
                 tab.stepHistory(delta);
                 publish();
             });
+        });
+    }
+
+    private void navigateLater(BrowserTab tab, Runnable action) {
+        navigateLater(() -> {
+            try {
+                action.run();
+            } catch (RuntimeException failure) {
+                execute(() -> {
+                    if (tabs.get(tab.id()) == tab) {
+                        tab.failNavigation("页面加载失败，请刷新浏览器");
+                        publish();
+                    }
+                });
+                throw failure;
+            }
         });
     }
 
@@ -600,6 +618,15 @@ final class BrowserSession {
     }
 
     private BrowserTab createTab(String url) {
+        BrowserTab tab = createBlankTab();
+        String target = normalizeUrl(url);
+        tab.startNavigation(target);
+        publish();
+        navigateLater(tab, () -> tab.navigate(target));
+        return tab;
+    }
+
+    private BrowserTab createBlankTab() {
         ObjectNode parameters = mapper.createObjectNode();
         parameters.put("url", "about:blank");
         parameters.put("newWindow", false);
@@ -609,9 +636,6 @@ final class BrowserSession {
         activeTabId = tab.id();
         tab.activate();
         tab.resize(viewportWidth, viewportHeight);
-        publish();
-        tab.navigate(url);
-        publish();
         return tab;
     }
 

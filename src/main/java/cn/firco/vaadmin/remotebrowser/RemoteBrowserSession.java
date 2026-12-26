@@ -31,6 +31,11 @@ public final class RemoteBrowserSession implements AutoCloseable {
         session.navigate(java.util.Objects.requireNonNull(url));
     }
 
+    public void reload() {
+        if (closed.get()) throw new IllegalStateException("浏览器会话已关闭");
+        session.reloadActive();
+    }
+
     public BrowserProfileId profileId() {
         return new BrowserProfileId(session.browserInfo().profileId());
     }
