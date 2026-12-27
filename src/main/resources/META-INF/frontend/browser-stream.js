@@ -530,9 +530,9 @@ class BrowserStreamElement extends HTMLElement {
     }
     this.overlay.hidden = false
     if (!this.#sessionId) {
-      this.overlay.textContent = '点「启动浏览器」开始'
+      this.overlay.textContent = '尚未打开浏览器窗口'
     } else if (this.#deadSession) {
-      this.overlay.textContent = '会话已失效，请重新点击「启动浏览器」'
+      this.overlay.textContent = '会话已失效，请重新打开窗口'
     } else if (this.#socket?.readyState === WebSocket.OPEN) {
       this.overlay.textContent = '等待画面…'
     } else {
