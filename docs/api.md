@@ -23,6 +23,8 @@ RemoteBrowserSession isolated = browser.openPrivate(BrowserProfileId.DEFAULT, "h
 
 `open` 复用 Profile 的持久化状态；同一 Profile 的句柄共享浏览器，最后一个句柄关闭才释放进程。`openPrivate` 创建独立临时目录，关闭后删除状态。两者都必须由调用方管理 `close()`，不要在交互完成前关闭会话。
 
+新会话以 `about:blank` 初始化时，返回后可以立即对该空白文档调用 `evaluate`。普通网页异步打开，紧接着调用的 `evaluate` 会等待目标文档的 `DOMContentLoaded`。动态内容仍需等待所需元素出现。导航被替换时，等待中的脚本会失败，调用方应先确认当前页面再决定是否重新执行。
+
 `profiles()` 列举配置，`environment(profileId)` 读取环境画像，`saveEnvironment(environment)` 保存画像，`isOpen(profileId)` 查询活动状态。画像在新建会话时生效；字段定义见 [BrowserEnvironmentProfile](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserEnvironmentProfile.java)。
 
 ## 持久化窗口
