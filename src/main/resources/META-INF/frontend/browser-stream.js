@@ -237,17 +237,11 @@ class BrowserStreamElement extends HTMLElement {
     tabbar.className = 'brs-tabbar'
     this.tabStrip = document.createElement('div')
     this.tabStrip.className = 'brs-tabs'
-    this.newTabProxy = document.createElement('select')
-    this.newTabProxy.className = 'brs-select'
-    this.newTabProxy.setAttribute('aria-label', '新标签页代理')
-    this.newTabProxy.hidden = true
     this.newTabButton = this.#iconButton('plus', '新建标签页', () => {
       this.#focusAddressOnTabChange = true
-      this.proxyNotice.hidden = true
-      this.#send({type: 'tab.open', url: 'about:blank', proxyNodeId: this.newTabProxy.value})
-      this.newTabProxy.value = ''
+      this.#send({type: 'tab.open', url: 'about:blank'})
     })
-    tabbar.append(this.tabStrip, this.newTabProxy)
+    tabbar.append(this.tabStrip)
 
     const toolbar = document.createElement('div')
     toolbar.className = 'brs-toolbar'
@@ -273,26 +267,7 @@ class BrowserStreamElement extends HTMLElement {
     this.openButton = this.#iconButton('go', '打开', () => this.#navigate())
     omnibox.append(this.address, this.openButton)
     this.panelToggle = this.#iconButton('settings', '画面参数', () => this.#togglePanel())
-    this.currentTabProxy = document.createElement('select')
-    this.currentTabProxy.className = 'brs-select'
-    this.currentTabProxy.setAttribute('aria-label', '当前标签页代理')
-    this.currentTabProxy.hidden = true
-    this.currentTabProxy.addEventListener('change', () => {
-      const active = this.#tabs.find(tab => tab.id === this.#activeTabId)
-      if (!active) return
-      const selected = this.currentTabProxy.value
-      this.currentTabProxy.value = active.proxyNodeId || ''
-      if (selected === this.currentTabProxy.value) return
-      if (window.confirm('将重新打开当前网址，可能需要重新登录。切换代理？')) {
-        this.proxyNotice.hidden = true
-        this.#send({type: 'tab.proxy', tabId: active.id, proxyNodeId: selected})
-      }
-    })
-    this.proxyNotice = document.createElement('span')
-    this.proxyNotice.setAttribute('role', 'status')
-    this.proxyNotice.hidden = true
-    toolbar.append(this.backButton, this.forwardButton, this.reloadButton, omnibox,
-      this.currentTabProxy, this.proxyNotice, this.panelToggle)
+    toolbar.append(this.backButton, this.forwardButton, this.reloadButton, omnibox, this.panelToggle)
 
     this.panel = document.createElement('div')
     this.panel.className = 'brs-menu'
@@ -510,7 +485,6 @@ class BrowserStreamElement extends HTMLElement {
       this.#lastMessageAt = Date.now()
       clearTimeout(this.#reconnectTimer)
       this.#setEnabled(true)
-      if (!this.#onlyPage) this.#send({type: 'tab.proxy.nodes'})
       this.#requestedWidth = 0
       this.#requestedHeight = 0
       this.#syncViewport()
@@ -541,11 +515,7 @@ class BrowserStreamElement extends HTMLElement {
         if (message.type === 'telemetry') this.#applyTelemetry(message)
         else if (message.type === 'cursor') this.#applyCursor(message.value)
         else if (message.type === 'clipboard') this.#copyToLocal(message.text)
-        else if (message.type === 'tab.proxy.nodes') this.#setProxyNodes(message.nodes)
-        else if (message.type === 'tab.proxy.error') {
-          this.proxyNotice.textContent = message.message
-          this.proxyNotice.hidden = false
-        } else this.#applyState(message)
+        else this.#applyState(message)
       } else this.#renderChunk(event.data)
     }
     this.#socket = socket
@@ -616,14 +586,6 @@ class BrowserStreamElement extends HTMLElement {
       console.debug("Browser stream reconnect close failed", error)
     }
     this.#scheduleReconnect(generation)
-  }
-
-  #setProxyNodes(nodes) {
-    for (const [select, label] of [[this.newTabProxy, '新标签页走 Profile'], [this.currentTabProxy, '当前页走 Profile']]) {
-      select.replaceChildren(new Option(label, ''), ...nodes.map(node => new Option(node.name, node.id)))
-      select.hidden = nodes.length === 0
-    }
-    this.#renderTabs()
   }
 
   #applyState(state) {
@@ -707,7 +669,7 @@ class BrowserStreamElement extends HTMLElement {
     const failure = browser.lastFailure
       ? ` | 最近错误 ${browser.lastFailure.operation}: ${browser.lastFailure.message}`
       : ''
-    this.browserInfo.textContent = `浏览器 | ${browser.engine} ${browser.browserVersion} | CDP ${browser.protocolVersion} | 运行 ${runtime} | 环境 ${browser.environmentMode || 'NATIVE'} | 配置 ${browser.profileId || '--'} | Context ${browser.contextOpen ? 'OPEN' : 'CLOSED'} | 标签页 ${browser.tabCount} | 当前 ${browser.activeTitle || '无标题'} | ${browser.activeUrl || 'about:blank'} | ${network} | 服务端帧 ${stream.framesSent} | 流量 ${this.#bytes(stream.bytesSent)} | 当前帧 ${this.#bytes(stream.lastFrameBytes)} | 输入 ${input.lastAppliedSequence ?? '--'}/${input.lastReceivedSequence ?? '--'} | 队列 ${input.pendingOperations ?? '--'} | 拒绝 ${input.rejectedOperations ?? '--'}${failure}`
+    this.browserInfo.textContent = `浏览器 | ${browser.engine} ${browser.browserVersion} | CDP ${browser.protocolVersion} | 运行 ${runtime} | 环境 ${browser.environmentMode || 'NATIVE'} | Context ${browser.contextOpen ? 'OPEN' : 'CLOSED'} | 标签页 ${browser.tabCount} | 当前 ${browser.activeTitle || '无标题'} | ${browser.activeUrl || 'about:blank'} | ${network} | 服务端帧 ${stream.framesSent} | 流量 ${this.#bytes(stream.bytesSent)} | 当前帧 ${this.#bytes(stream.lastFrameBytes)} | 输入 ${input.lastAppliedSequence ?? '--'}/${input.lastReceivedSequence ?? '--'} | 队列 ${input.pendingOperations ?? '--'} | 拒绝 ${input.rejectedOperations ?? '--'}${failure}`
   }
 
   #bytes(value) {
@@ -755,9 +717,6 @@ class BrowserStreamElement extends HTMLElement {
     this.backButton.disabled = !connected || !active?.canGoBack
     this.forwardButton.disabled = !connected || !active?.canGoForward
     this.reloadButton.disabled = !connected
-    this.newTabProxy.disabled = !connected
-    this.currentTabProxy.disabled = !connected || !active
-    this.currentTabProxy.value = active?.proxyNodeId || ''
   }
 
   #createTabButton(tabId) {

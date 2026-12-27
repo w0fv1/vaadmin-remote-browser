@@ -73,21 +73,23 @@ final class BrowserProxySessionTest {
                 assertThat(session.evaluate("localStorage.getItem('identity') === null").asBoolean()).isTrue();
                 String isolated = session.state().activeTabId();
                 assertThat(isolated).isNotEqualTo(initial);
-                assertThat(session.state().tabs()).anyMatch(tab -> tab.id().equals(isolated) && "tab".equals(tab.proxyNodeId()));
+                assertThat(lease.pageId()).isEqualTo(isolated);
                 session.closeTab(isolated);
                 await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
                         assertThat(new ArrayList<>(released)).containsExactly("tab"));
                 awaitTitle(session, "profile");
                 assertThat(session.evaluate("localStorage.getItem('identity')").asString()).isEqualTo("profile");
 
-                session.switchTabProxy(initial, "tab");
+                String replacement = lease.switchTabProxy(initial, "tab");
                 awaitTitle(session, "tab");
                 assertThat(session.state().tabs()).hasSize(1);
                 assertThat(session.state().activeTabId()).isNotEqualTo(initial);
                 assertThat(session.evaluate("localStorage.getItem('identity') === null").asBoolean()).isTrue();
-                session.switchTabProxy(session.state().activeTabId(), null);
+                assertThat(lease.pageId()).isEqualTo(replacement);
+                String restored = lease.switchTabProxy(replacement, null);
                 awaitTitle(session, "profile");
                 assertThat(session.state().tabs()).hasSize(1);
+                assertThat(lease.pageId()).isEqualTo(restored);
                 assertThat(session.evaluate("localStorage.getItem('identity')").asString()).isEqualTo("profile");
             } finally {
                 manager.shutdown();

@@ -1,6 +1,7 @@
 package cn.firco.vaadmin.remotebrowser;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import tools.jackson.databind.ObjectMapper;
 
@@ -14,6 +15,23 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class BrowserStreamHandlerTest {
+    @Test
+    void viewerCanOpenTabsButCannotReadOrOverrideProxySettings() {
+        BrowserSessionManager manager = mock(BrowserSessionManager.class);
+        BrowserSession session = mock(BrowserSession.class);
+        when(manager.require("session")).thenReturn(session);
+        BrowserStreamHandler handler = new BrowserStreamHandler(manager, new ObjectMapper());
+        WebSocketSession socket = socket(new AtomicBoolean(true));
+
+        handler.handleTextMessage(socket, new TextMessage("{\"type\":\"tab.proxy.nodes\"}"));
+        handler.handleTextMessage(socket, new TextMessage("{\"type\":\"tab.proxy\",\"proxyNodeId\":\"other\"}"));
+        handler.handleTextMessage(socket, new TextMessage("{\"type\":\"tab.open\",\"proxyNodeId\":\"other\"}"));
+
+        verify(manager, never()).proxyProvider();
+        verify(session).openTab("about:blank");
+        verifyNoMoreInteractions(session);
+    }
+
     @Test
     void tracksMultipleViewersAcrossDisconnectionsAndReconnects() {
         ObjectMapper mapper = new ObjectMapper();

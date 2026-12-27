@@ -7,7 +7,6 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.AbstractWebSocketHandler;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.lang.management.ManagementFactory;
@@ -19,7 +18,6 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 final class BrowserStreamHandler extends AbstractWebSocketHandler {
-    private static final System.Logger LOG = System.getLogger(BrowserStreamHandler.class.getName());
     private static final long TELEMETRY_INTERVAL_NANOS = 500_000_000L;
     private static final int IDLE_INTERVAL_MILLIS = 500;
     private static final int IDLE_THRESHOLD = 2;
@@ -70,17 +68,7 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
                 case "key" -> browser.key(BrowserKeyInput.parse(input));
                 case "text" -> browser.insertText(input.path("text").asString(""));
                 case "clipboard.read" -> sendClipboard(socket, browser);
-                case "tab.proxy.nodes" -> sendProxyNodes(socket);
-                case "tab.open" -> {
-                    String url = input.path("url").asString("about:blank");
-                    String node = input.path("proxyNodeId").asString("");
-                    if (node.isEmpty()) browser.openTab(url);
-                    else browser.openTab(url, node);
-                }
-                case "tab.proxy" -> {
-                    String node = input.path("proxyNodeId").asString("");
-                    browser.switchTabProxy(input.path("tabId").asString(""), node.isEmpty() ? null : node);
-                }
+                case "tab.open" -> browser.openTab(input.path("url").asString("about:blank"));
                 case "tab.activate" -> browser.activateTab(input.path("tabId").asString(""));
                 case "tab.close" -> browser.closeTab(input.path("tabId").asString(""));
                 case "tab.navigate" -> browser.navigateActive(input.path("url").asString("about:blank"));
@@ -99,37 +87,7 @@ final class BrowserStreamHandler extends AbstractWebSocketHandler {
                 default -> {
                 }
             }
-        } catch (RuntimeException failure) {
-            String type = input.path("type").asString();
-            boolean proxyAction = type.equals("tab.proxy") || type.equals("tab.proxy.nodes")
-                    || (type.equals("tab.open") && !input.path("proxyNodeId").asString("").isEmpty());
-            if (proxyAction) {
-                LOG.log(System.Logger.Level.WARNING, "标签页代理操作失败", failure);
-                ObjectNode notice = mapper.createObjectNode();
-                notice.put("type", "tab.proxy.error");
-                notice.put("message", "代理暂时不可用，请检查节点后重试");
-                sendProxyMessage(socket, notice);
-            } else if (!(failure instanceof IllegalArgumentException)) {
-                throw failure;
-            }
-        }
-    }
-
-    private void sendProxyNodes(WebSocketSession socket) {
-        ObjectNode message = mapper.createObjectNode();
-        message.put("type", "tab.proxy.nodes");
-        ArrayNode nodes = message.putArray("nodes");
-        sessions.proxyProvider().ifPresent(provider -> provider.nodes().forEach(node ->
-                nodes.addObject().put("id", node.id()).put("name", node.name())));
-        sendProxyMessage(socket, message);
-    }
-
-    private void sendProxyMessage(WebSocketSession socket, ObjectNode message) {
-        try {
-            send(socket, new TextMessage(mapper.writeValueAsString(message)));
-        } catch (Exception failure) {
-            LOG.log(System.Logger.Level.WARNING, "发送标签页代理消息失败", failure);
-            closeQuietly(socket);
+        } catch (IllegalArgumentException ignored) {
         }
     }
 

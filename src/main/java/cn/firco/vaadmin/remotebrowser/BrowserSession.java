@@ -1,5 +1,6 @@
 package cn.firco.vaadmin.remotebrowser;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -352,20 +353,19 @@ final class BrowserSession {
         return submit(() -> createProxiedTab(normalizeUrl(url), proxyContexts.create(endpoint)).id());
     }
 
-    void switchTabProxy(String tabId, String nodeId) {
-        submit(() -> {
+    String switchTabProxy(String tabId, @Nullable String nodeId) {
+        return submit(() -> {
             BrowserTab tab = tabs.get(tabId);
-            if (tab == null) return null;
+            if (tab == null) throw new IllegalArgumentException("标签页不存在");
             String contextId = contextsByTarget.getOrDefault(tab.targetId(), "");
-            if (nodeId == null ? !proxyContexts.contains(contextId) : Objects.equals(proxyContexts.node(contextId), nodeId)) return null;
-            String url = tab.url();
-            if (nodeId == null) {
-                createTab(url);
-            } else {
-                createProxiedTab(url, proxyContexts.create(nodeId));
+            if (nodeId == null ? !proxyContexts.contains(contextId) : Objects.equals(proxyContexts.node(contextId), nodeId)) {
+                return tabId;
             }
+            BrowserTab replacement = nodeId == null
+                    ? createTab(tab.url())
+                    : createProxiedTab(tab.url(), proxyContexts.create(nodeId));
             closeTarget(tab.targetId());
-            return null;
+            return replacement.id();
         });
     }
 
@@ -826,8 +826,7 @@ final class BrowserSession {
                     tab.loading(),
                     tab.error(),
                     tab.canGoBack(),
-                    tab.canGoForward(),
-                    proxyContexts.node(contextsByTarget.getOrDefault(tab.targetId(), ""))));
+                    tab.canGoForward()));
         }
         tabsSnapshot = List.copyOf(snapshot);
         version.incrementAndGet();
@@ -929,7 +928,7 @@ final class BrowserSession {
     }
 
     public record TabState(String id, String title, String url, boolean loading, String error,
-                           boolean canGoBack, boolean canGoForward, String proxyNodeId) {
+                           boolean canGoBack, boolean canGoForward) {
     }
 
     public record TabsState(

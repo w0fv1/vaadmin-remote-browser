@@ -50,6 +50,7 @@ class BrowserStreamLayoutTest {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(session.evaluate("!!document.querySelector('canvas')").asBoolean()).isTrue());
             assertThat(session.evaluate("document.querySelector('.brs-overlay').textContent").asString())
                     .isEqualTo("点「启动浏览器」开始");
+            assertThat(session.evaluate("document.querySelectorAll('.brs-tabbar select, .brs-toolbar select').length").asInt()).isZero();
             session.evaluate("document.querySelector('browser-stream').sessionId = 'fixture'");
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(session.evaluate("!!window.socket?.onmessage").asBoolean()).isTrue());
             session.evaluate("""

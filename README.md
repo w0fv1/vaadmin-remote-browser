@@ -33,7 +33,7 @@ BrowserResource image = browser.loadResource(url, "image/", BrowserProxyMode.DIR
 byte[] bytes = image.content();
 ```
 
-也可以直接创建浏览器并为单个会话或标签页指定代理端点。宿主可实现 `BrowserProxyProvider`，让用户在查看器中配置 Profile 默认节点，并为单独的标签页选节点。见 [代理接入示例](docs/api.md#代理)。
+也可以直接创建浏览器并为单个会话或标签页指定代理端点。宿主可实现 `BrowserProxyProvider`，通过代码设置 Profile 默认节点或为单个标签页指定节点。见 [代理接入示例](docs/api.md#代理)。
 
 ## 接入与分发
 

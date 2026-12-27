@@ -10,7 +10,7 @@
 | --- | --- |
 | [RemoteBrowser](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowser.java) | 注入门面：会话、环境画像、一次性资源读取 |
 | [RemoteBrowserSession](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserSession.java) | AutoCloseable 会话：标识、脚本执行、资源读取、释放 |
-| [RemoteBrowserViewer](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserViewer.java) | 带启动与配置入口的 Vaadin 组件 |
+| [RemoteBrowserViewer](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserViewer.java) | 带启动与关闭入口的 Vaadin 组件 |
 | [BrowserStreamComponent](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserStreamComponent.java) | 用于自定义布局的画面与输入组件 |
 | [BrowserResource](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserResource.java) | 最终 URL、MIME、原始字节 |
 
@@ -48,10 +48,11 @@ try (var session = browser.openPrivate(profile, "https://example.com/",
 provider.saveDefaultNode(profile, "tokyo");
 try (var session = browser.open(profile, "https://example.com/")) {
     String pageId = session.openTabWithProxyNode("https://example.org/", "singapore");
+    String restoredId = session.switchTabProxy(pageId, null);
 }
 ```
 
-传入 `null` 可清除默认节点并恢复使用系统代理。查看器保存默认节点后，重新启动浏览器即可应用。新标签页默认沿用 Profile，也可从列表选节点。切换当前标签页代理会重新打开原网址。指定节点的标签页使用独立 Cookie 和站点数据，可能需要重新登录。关闭相应浏览器上下文或会话会释放代理租约。
+由宿主代码管理 Profile 和代理。工具栏新建的标签页沿用会话设置。`switchTabProxy` 切换节点时重新打开原网址并返回新的标签页 ID，传入 `null` 恢复会话设置。指定节点的标签页使用独立 Cookie 和站点数据，可能需要重新登录。关闭相应浏览器上下文或会话会释放代理租约。
 
 ### 直连
 
