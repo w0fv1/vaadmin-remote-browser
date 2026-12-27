@@ -10,7 +10,6 @@ import com.vaadin.flow.component.select.Select;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 public final class RemoteBrowserViewer extends VerticalLayout {
     public static final String DEFAULT_URL = "https://example.com/";
@@ -54,8 +53,8 @@ public final class RemoteBrowserViewer extends VerticalLayout {
         defaultProxy.addValueChangeListener(event -> {
             if (!event.isFromClient()) return;
             try {
-                provider.saveDefaultNode(profile.getValue(),
-                        Optional.ofNullable(event.getValue()).map(BrowserProxyProvider.Node::id));
+                BrowserProxyProvider.Node node = event.getValue();
+                provider.saveDefaultNode(profile.getValue(), node == null ? null : node.id());
                 if (session != null) status.setText("重新启动浏览器后应用默认代理");
             } catch (RuntimeException failure) {
                 LOG.log(System.Logger.Level.WARNING, "保存 Profile 代理失败", failure);
@@ -69,18 +68,17 @@ public final class RemoteBrowserViewer extends VerticalLayout {
 
     private void refreshDefaultProxy(BrowserProxyProvider provider) {
         try {
-            String selected = provider.defaultNode(profile.getValue()).orElse(null);
+            String selected = provider.defaultNode(profile.getValue());
             List<BrowserProxyProvider.Node> nodes = provider.nodes();
-            Optional<BrowserProxyProvider.Node> selectedNode = nodes.stream()
-                    .filter(node -> Objects.equals(node.id(), selected)).findFirst();
-            if (selected != null && selectedNode.isEmpty()) {
-                BrowserProxyProvider.Node removed = new BrowserProxyProvider.Node(selected, "已移除的节点");
+            BrowserProxyProvider.Node selectedNode = nodes.stream()
+                    .filter(node -> Objects.equals(node.id(), selected)).findFirst().orElse(null);
+            if (selected != null && selectedNode == null) {
+                selectedNode = new BrowserProxyProvider.Node(selected, "已移除的节点");
                 nodes = new ArrayList<>(nodes);
-                nodes.add(removed);
-                selectedNode = Optional.of(removed);
+                nodes.add(selectedNode);
             }
             defaultProxy.setItems(nodes);
-            defaultProxy.setValue(selectedNode.orElse(null));
+            defaultProxy.setValue(selectedNode);
             defaultProxy.setEnabled(true);
         } catch (RuntimeException failure) {
             LOG.log(System.Logger.Level.WARNING, "读取 Profile 代理失败", failure);

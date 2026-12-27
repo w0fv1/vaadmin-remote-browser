@@ -1,15 +1,16 @@
 package cn.firco.vaadmin.remotebrowser;
 
+import org.jspecify.annotations.Nullable;
+
 import java.net.URI;
 import java.util.List;
-import java.util.Optional;
 
 public interface BrowserProxyProvider {
     List<Node> nodes();
 
-    Optional<String> defaultNode(BrowserProfileId profileId);
+    @Nullable String defaultNode(BrowserProfileId profileId);
 
-    void saveDefaultNode(BrowserProfileId profileId, Optional<String> nodeId);
+    void saveDefaultNode(BrowserProfileId profileId, @Nullable String nodeId);
 
     Lease acquire(String nodeId);
 

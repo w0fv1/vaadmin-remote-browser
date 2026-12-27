@@ -45,13 +45,13 @@ try (var session = browser.openPrivate(profile, "https://example.com/",
 使用 [BrowserProxyProvider](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserProxyProvider.java) 时，宿主提供节点列表、保存 Profile 的默认节点，并把节点 ID 解析为 HTTP 或 SOCKS5 代理端点。Spring Boot 应用注册一个该类型的 Bean。独立 Java 程序调用 `RemoteBrowser.create(properties, provider)`。端点使用含主机和端口的无凭据 URI，若上游协议需要认证，由宿主提供的本地代理处理。
 
 ```java
-provider.saveDefaultNode(profile, Optional.of("tokyo"));
+provider.saveDefaultNode(profile, "tokyo");
 try (var session = browser.open(profile, "https://example.com/")) {
     String pageId = session.openTabWithProxyNode("https://example.org/", "singapore");
 }
 ```
 
-查看器可保存 Profile 默认节点，重新启动浏览器后应用。新标签页默认沿用 Profile，也可从列表选节点。切换当前标签页代理会重新打开原网址。指定节点的标签页使用独立 Cookie 和站点数据，可能需要重新登录。关闭相应浏览器上下文或会话会释放代理租约。
+传入 `null` 可清除默认节点并恢复使用系统代理。查看器保存默认节点后，重新启动浏览器即可应用。新标签页默认沿用 Profile，也可从列表选节点。切换当前标签页代理会重新打开原网址。指定节点的标签页使用独立 Cookie 和站点数据，可能需要重新登录。关闭相应浏览器上下文或会话会释放代理租约。
 
 ### 直连
 

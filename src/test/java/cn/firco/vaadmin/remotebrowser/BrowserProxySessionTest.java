@@ -1,6 +1,7 @@
 package cn.firco.vaadmin.remotebrowser;
 
 import com.sun.net.httpserver.HttpServer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
@@ -13,7 +14,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,17 +30,17 @@ final class BrowserProxySessionTest {
         try {
             List<String> released = new CopyOnWriteArrayList<>();
             BrowserProxyProvider provider = new BrowserProxyProvider() {
-                private Optional<String> selected = Optional.of("profile");
+                private @Nullable String selected;
 
                 @Override public List<Node> nodes() {
                     return List.of(new Node("profile", "Profile proxy"), new Node("tab", "Tab proxy"));
                 }
 
-                @Override public Optional<String> defaultNode(BrowserProfileId id) {
+                @Override public @Nullable String defaultNode(BrowserProfileId id) {
                     return selected;
                 }
 
-                @Override public void saveDefaultNode(BrowserProfileId id, Optional<String> node) {
+                @Override public void saveDefaultNode(BrowserProfileId id, @Nullable String node) {
                     selected = node;
                 }
 
@@ -56,6 +56,7 @@ final class BrowserProxySessionTest {
             BrowserRuntimeProperties properties = new BrowserRuntimeProperties(BrowserMode.HEADLESS, BrowserChannel.CHROME, root, null);
             BrowserSessionManager manager = new BrowserSessionManager(new BrowserRuntime(properties, mapper), properties,
                     new BrowserEnvironmentStore(properties, mapper), mapper, provider);
+            provider.saveDefaultNode(BrowserProfileId.DEFAULT, "profile");
             try (RemoteBrowserSession lease = manager.open(BrowserProfileId.DEFAULT, URL)) {
                 BrowserSession session = lease.session();
                 awaitTitle(session, "profile");

@@ -3,6 +3,7 @@ package cn.firco.vaadmin.remotebrowser;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.select.Select;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,7 +13,6 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,11 +31,11 @@ class RemoteBrowserViewerTest {
                 return configured ? List.of(node) : List.of();
             }
 
-            @Override public Optional<String> defaultNode(BrowserProfileId id) {
-                return configured ? Optional.of(node.id()) : Optional.empty();
+            @Override public @Nullable String defaultNode(BrowserProfileId id) {
+                return configured ? node.id() : null;
             }
 
-            @Override public void saveDefaultNode(BrowserProfileId id, Optional<String> selected) {
+            @Override public void saveDefaultNode(BrowserProfileId id, @Nullable String selected) {
                 throw new UnsupportedOperationException();
             }
 

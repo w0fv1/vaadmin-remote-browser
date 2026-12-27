@@ -57,7 +57,7 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     private String defaultNode(BrowserProfileId profileId, BrowserProxyMode proxyMode) {
         if (proxyMode == BrowserProxyMode.DIRECT || proxies == null) return null;
-        return proxies.defaultNode(profileId).orElse(null);
+        return proxies.defaultNode(profileId);
     }
 
     @Override
