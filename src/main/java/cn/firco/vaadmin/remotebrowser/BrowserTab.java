@@ -131,7 +131,7 @@ final class BrowserTab {
     }
 
     JsonNode evaluateInDocument(String expression) {
-        var current = document;
+        Document current = document;
         awaitNavigation(current.ready());
         if (current != document) throw new IllegalStateException("页面已切换，请重试");
         return evaluate(expression);
@@ -212,7 +212,7 @@ final class BrowserTab {
     }
 
     private void startNavigation(String target, CompletableFuture<Void> next) {
-        var previous = document.ready();
+        CompletableFuture<Void> previous = document.ready();
         document = new Document(next, false);
         if (!previous.isDone()) previous.completeExceptionally(new IllegalStateException("页面已切换，请重试"));
         url = target;
@@ -228,7 +228,7 @@ final class BrowserTab {
     }
 
     Runnable prepareOpening(String target) {
-        var ready = new CompletableFuture<Void>();
+        CompletableFuture<Void> ready = new CompletableFuture<>();
         startNavigation(target, ready);
         return () -> {
             if (ready != document.ready()) return;
@@ -243,7 +243,7 @@ final class BrowserTab {
     private void openDocument(String target, CompletableFuture<Void> ready) {
         boolean blank = "about:blank".equals(target);
         String milestone = blank ? "load" : "DOMContentLoaded";
-        var loads = new ConcurrentHashMap<String, CompletableFuture<Void>>();
+        ConcurrentHashMap<String, CompletableFuture<Void>> loads = new ConcurrentHashMap<>();
         session.call("Page.setLifecycleEventsEnabled", mapper.createObjectNode().put("enabled", true));
         Runnable remove = session.on("Page.lifecycleEvent", event -> {
             if (milestone.equals(event.path("name").asString(""))) {
@@ -257,11 +257,12 @@ final class BrowserTab {
             String loader = response.path("loaderId").asString("");
             boolean download = response.path("isDownload").asBoolean(false);
             if (response.has("errorText") || download || (loader.isEmpty() && response.path("frameId").asString("").isEmpty())) {
-                var cause = new IllegalStateException(response.path("errorText").asString(download ? "导航目标是下载文件" : "缺少文档标识"));
+                IllegalStateException cause = new IllegalStateException(
+                        response.path("errorText").asString(download ? "导航目标是下载文件" : "缺少文档标识"));
                 throw new IllegalStateException("页面打开失败，请重新打开浏览器", cause);
             }
             if (!loader.isEmpty()) {
-                var loaded = loads.computeIfAbsent(loader, ignored -> new CompletableFuture<>());
+                CompletableFuture<Void> loaded = loads.computeIfAbsent(loader, ignored -> new CompletableFuture<>());
                 awaitNavigation(CompletableFuture.anyOf(loaded, ready));
             }
             if (ready != document.ready()) return;
@@ -318,7 +319,7 @@ final class BrowserTab {
     }
 
     void markLoaded() {
-        var current = document;
+        Document current = document;
         if (current.ready().isCompletedExceptionally()) return;
         loading = false;
         error = "";
@@ -328,7 +329,7 @@ final class BrowserTab {
     void failNavigation(String message) {
         loading = false;
         error = message;
-        var current = document;
+        Document current = document;
         if (current.completeOnLoad()) current.ready().completeExceptionally(new IllegalStateException(message));
     }
 
