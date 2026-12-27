@@ -268,6 +268,24 @@ final class BrowserSessionContractTest {
     }
 
     @Test
+    void blankSessionReturnsAReadyDocumentForImmediateScripts() {
+        BrowserSessionManager manager = manager(BrowserMode.HEADLESS);
+        try (RemoteBrowserSession lease = manager.openPrivate(
+                BrowserProfileId.DEFAULT, "about:blank", BrowserProxyMode.DIRECT)) {
+            BrowserSession.TabState tab = lease.session().state().tabs().getFirst();
+            assertThat(tab.url()).isEqualTo("about:blank");
+            assertThat(tab.loading()).isFalse();
+            assertThat(tab.error()).isEmpty();
+            assertThat(lease.evaluate("location.href + ' ' + document.readyState").asString())
+                    .isEqualTo("about:blank complete");
+            assertThat(lease.evaluate("window.counter = 1").asInt()).isEqualTo(1);
+            assertThat(lease.evaluate("++window.counter").asInt()).isEqualTo(2);
+        } finally {
+            manager.shutdown();
+        }
+    }
+
+    @Test
     void openingWindowDoesNotWaitForPageResponse() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         HttpServer slow = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -291,7 +309,18 @@ final class BrowserSessionContractTest {
                 new BrowserProfileId("nonblocking-open"), "http://127.0.0.1:" + slow.getAddress().getPort() + "/")) {
             BrowserSession session = lease.session();
             assertThat(session.state().tabs().getFirst().loading()).isTrue();
-            release.countDown();
+            try (var worker = Executors.newSingleThreadExecutor()) {
+                try {
+                    var result = worker.submit(() -> lease.evaluate("document.title").asString());
+                    org.assertj.core.api.Assertions.assertThatThrownBy(() -> result.get(200, TimeUnit.MILLISECONDS))
+                            .isInstanceOf(java.util.concurrent.TimeoutException.class);
+                    assertThat(session.capture()).isNotNull();
+                    release.countDown();
+                    assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("loaded");
+                } finally {
+                    release.countDown();
+                }
+            }
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
                 session.capture();
                 assertThat(session.browserInfo().activeTitle()).isEqualTo("loaded");

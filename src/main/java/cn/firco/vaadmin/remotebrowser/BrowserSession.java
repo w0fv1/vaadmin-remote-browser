@@ -166,7 +166,7 @@ final class BrowserSession {
 
     void initialize(String url) {
         String target = normalizeUrl(url);
-        BrowserTab tab = submit(() -> {
+        submit(() -> {
             browser.connection().on("Target.targetCreated", event -> {
                 JsonNode info = event.path("targetInfo");
                 if (!"page".equals(info.path("type").asString(""))) return;
@@ -190,11 +190,12 @@ final class BrowserSession {
                 active.activate();
                 active.resize(viewportWidth, viewportHeight);
             }
-            active.startNavigation(target);
+            Runnable opening = active.prepareOpening(target);
+            if ("about:blank".equals(target)) opening.run();
+            else navigateLater(active, opening);
             publish();
-            return active;
+            return null;
         });
-        navigateLater(tab, () -> tab.navigate(target));
     }
 
     public TabsState state() {
@@ -286,7 +287,7 @@ final class BrowserSession {
     JsonNode evaluate(String expression) {
         BrowserTab tab = submit(() -> tabs.get(activeTabId));
         if (tab == null) throw new IllegalStateException("浏览器没有活动标签页");
-        return tab.evaluate(expression);
+        return tab.evaluateInDocument(expression);
     }
 
     public BrowserFrame capture() {
@@ -392,8 +393,7 @@ final class BrowserSession {
             BrowserTab tab = tabs.get(tabId);
             if (tab == null) return;
             if (tabs.size() == 1 && !contextsByTarget.containsKey(tab.targetId())) {
-                tab.startNavigation("about:blank");
-                tab.navigate("about:blank");
+                navigateLater(tab, tab.prepareOpening("about:blank"));
                 publish();
                 return;
             }
@@ -408,9 +408,8 @@ final class BrowserSession {
         execute(() -> {
             BrowserTab tab = tabs.get(tabId);
             if (tab == null) return;
-            tab.startNavigation(target);
+            navigateLater(tab, tab.prepareOpening(target));
             publish();
-            navigateLater(tab, () -> tab.navigate(target));
         });
     }
 
@@ -682,10 +681,8 @@ final class BrowserSession {
 
     private BrowserTab createTab(String url, String contextId) {
         BrowserTab tab = createBlankTab(contextId);
-        String target = normalizeUrl(url);
-        tab.startNavigation(target);
+        navigateLater(tab, tab.prepareOpening(normalizeUrl(url)));
         publish();
-        navigateLater(tab, () -> tab.navigate(target));
         return tab;
     }
 

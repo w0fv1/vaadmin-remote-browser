@@ -6,6 +6,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -49,7 +50,9 @@ final class BrowserTab {
     private String error = "";
     private boolean canGoBack;
     private boolean canGoForward;
+    private volatile Document document = new Document(CompletableFuture.completedFuture(null), false);
 
+    private record Document(CompletableFuture<Void> ready, boolean completeOnLoad) {}
 
     BrowserTab(
             String id,
@@ -86,6 +89,7 @@ final class BrowserTab {
 
 
     void reload() {
+        prepareRecovery();
         session.call("Page.reload", null);
     }
 
@@ -118,11 +122,19 @@ final class BrowserTab {
         if (target < 0 || target >= entries.size()) return;
         ObjectNode parameters = mapper.createObjectNode();
         parameters.put("entryId", entries.get(target).path("id").asInt());
+        prepareRecovery();
         session.call("Page.navigateToHistoryEntry", parameters);
     }
 
     BrowserResource loadResource(String url, String contentTypePrefix) {
         return new BrowserResourceLoader(session, mapper).load(url, contentTypePrefix);
+    }
+
+    JsonNode evaluateInDocument(String expression) {
+        var current = document;
+        awaitNavigation(current.ready());
+        if (current != document) throw new IllegalStateException("页面已切换，请重试");
+        return evaluate(expression);
     }
 
     JsonNode evaluate(String expression) {
@@ -193,18 +205,76 @@ final class BrowserTab {
         title = info.path("title").asString(title);
     }
 
-    void startNavigation(String target) {
+    private void prepareRecovery() {
+        if (document.ready().isCompletedExceptionally()) {
+            document = new Document(new CompletableFuture<>(), true);
+        }
+    }
+
+    private void startNavigation(String target, CompletableFuture<Void> next) {
+        var previous = document.ready();
+        document = new Document(next, false);
+        if (!previous.isDone()) previous.completeExceptionally(new IllegalStateException("页面已切换，请重试"));
         url = target;
         title = "";
         loading = true;
         error = "";
     }
 
-    void navigate(String target) {
-        startNavigation(target);
+    private JsonNode requestNavigation(String target) {
         ObjectNode parameters = mapper.createObjectNode();
         parameters.put("url", target);
-        session.call("Page.navigate", parameters);
+        return session.call("Page.navigate", parameters);
+    }
+
+    Runnable prepareOpening(String target) {
+        var ready = new CompletableFuture<Void>();
+        startNavigation(target, ready);
+        return () -> {
+            if (ready != document.ready()) return;
+            try {
+                openDocument(target, ready);
+            } catch (RuntimeException failure) {
+                if (ready.completeExceptionally(failure)) throw failure;
+            }
+        };
+    }
+
+    private void openDocument(String target, CompletableFuture<Void> ready) {
+        boolean blank = "about:blank".equals(target);
+        String milestone = blank ? "load" : "DOMContentLoaded";
+        var loads = new ConcurrentHashMap<String, CompletableFuture<Void>>();
+        session.call("Page.setLifecycleEventsEnabled", mapper.createObjectNode().put("enabled", true));
+        Runnable remove = session.on("Page.lifecycleEvent", event -> {
+            if (milestone.equals(event.path("name").asString(""))) {
+                String loader = event.path("loaderId").asString("");
+                loads.computeIfAbsent(loader, ignored -> new CompletableFuture<>()).complete(null);
+            }
+        });
+        try {
+            JsonNode response = requestNavigation(target);
+            if (ready != document.ready()) return;
+            String loader = response.path("loaderId").asString("");
+            boolean download = response.path("isDownload").asBoolean(false);
+            if (response.has("errorText") || download || (loader.isEmpty() && response.path("frameId").asString("").isEmpty())) {
+                var cause = new IllegalStateException(response.path("errorText").asString(download ? "导航目标是下载文件" : "缺少文档标识"));
+                throw new IllegalStateException("页面打开失败，请重新打开浏览器", cause);
+            }
+            if (!loader.isEmpty()) {
+                var loaded = loads.computeIfAbsent(loader, ignored -> new CompletableFuture<>());
+                awaitNavigation(CompletableFuture.anyOf(loaded, ready));
+            }
+            if (ready != document.ready()) return;
+            if (blank || loader.isEmpty()) markLoaded();
+            ready.complete(null);
+        } finally {
+            remove.run();
+            try {
+                session.call("Page.setLifecycleEventsEnabled", mapper.createObjectNode().put("enabled", false));
+            } catch (RuntimeException failure) {
+                System.getLogger(BrowserTab.class.getName()).log(System.Logger.Level.WARNING, "无法关闭页面生命周期事件", failure);
+            }
+        }
     }
 
     void navigateAndWait(String target) {
@@ -219,36 +289,47 @@ final class BrowserTab {
             if (frameId.equals(event.path("frameId").asString())) sameDocument.complete(true);
         });
         try {
+            startNavigation(target, CompletableFuture.completedFuture(null));
             if (current.equals(target)) {
-                startNavigation(target);
                 reload();
             } else {
-                navigate(target);
+                requestNavigation(target);
             }
-            if (sameDocument.get(10, TimeUnit.SECONDS)) {
+            if (awaitNavigation(sameDocument)) {
                 markLoaded();
                 refresh();
                 refreshHistory();
             }
-        } catch (InterruptedException failure) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("浏览器导航被中断", failure);
-        } catch (ExecutionException | TimeoutException failure) {
-            throw new IllegalStateException("浏览器导航未完成", failure);
         } finally {
             removeFrame.run();
             removeSameDocument.run();
         }
     }
 
+    private static <T> T awaitNavigation(CompletableFuture<T> navigation) {
+        try {
+            return navigation.get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("浏览器导航被中断", failure);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new IllegalStateException("浏览器导航未完成", failure);
+        }
+    }
+
     void markLoaded() {
+        var current = document;
+        if (current.ready().isCompletedExceptionally()) return;
         loading = false;
         error = "";
+        if (current.completeOnLoad()) current.ready().complete(null);
     }
 
     void failNavigation(String message) {
         loading = false;
         error = message;
+        var current = document;
+        if (current.completeOnLoad()) current.ready().completeExceptionally(new IllegalStateException(message));
     }
 
     void activate() {
