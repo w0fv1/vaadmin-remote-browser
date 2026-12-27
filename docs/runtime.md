@@ -6,13 +6,13 @@
 
 运行时包不进入业务 JAR：构建时只打包 `browser-lock.json`，运行期按需下载运行时包并缓存。发布新版本运行时由 [prepare.py](../runtime/prepare.py) 产出（原包下载 + Debian 包解包 + `ldd` 闭包库 + CJK/阿拉伯字体 + locale 裁剪），上传到同名 GitHub Release，再把 `runtimeUrl` 与 `runtimeSha256` 写回清单；本地测试资源由 [fetch.py](../runtime/fetch.py) 拉取。
 
-可通过 JVM 参数 `-Dbrowser.remote.home=/absolute/path` 指定浏览器根目录，其中 `runtime/` 保存发行包，`profiles/` 保存浏览器配置。首次使用按清单摘要下载并校验，解包至 `~/.vaadmin-remote-browser/runtime/<sha256>`，同一内容后续启动直接复用；不同内容使用独立目录。文件锁与原子移动保护并发解包。实现与测试见 [BundledBrowser](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BundledBrowser.java)、[BrowserRuntimeInstaller](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserRuntimeInstaller.java)、[BrowserRuntimeInstallerTest](../src/test/java/dev/w0fv1/vaadmin/remotebrowser/BrowserRuntimeInstallerTest.java)。
+可通过 JVM 参数 `-Dbrowser.remote.home=/absolute/path` 指定浏览器根目录，其中 `runtime/` 保存发行包，`profiles/` 保存浏览器配置。首次使用按清单摘要下载并校验，解包至 `~/.vaadmin-remote-browser/runtime/<sha256>`，同一内容后续启动直接复用；不同内容使用独立目录。文件锁与原子移动保护并发解包。实现与测试见 [BundledBrowser](../src/main/java/cn/firco/vaadmin/remotebrowser/BundledBrowser.java)、[BrowserRuntimeInstaller](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserRuntimeInstaller.java)、[BrowserRuntimeInstallerTest](../src/test/java/cn/firco/vaadmin/remotebrowser/BrowserRuntimeInstallerTest.java)。
 
 显式配置 `browser.remote.executable` 可使用宿主提供的可执行文件，Edge 通道使用本地查找。Linux 包携带动态库与 Noto 多语言字体，不要求在生产机安装 Chromium；宿主仍需满足上述 Linux 基线及浏览器沙箱运行条件。
 
 ## Spring Boot Starter
 
-`browser.remote.enabled=true` 时自动注册 `RemoteBrowser`（含 `BrowserRuntime`、`BrowserEnvironmentStore`、`BrowserSessionManager`）与 WebSocket 端点 `RemoteBrowserWebSocketConfigurer`；所有 Bean 都是 `@ConditionalOnMissingBean`，可以直接覆盖。自动配置入口见 [`RemoteBrowserAutoConfiguration`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserAutoConfiguration.java) 与 [`RemoteBrowserWebSocketAutoConfiguration`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserWebSocketAutoConfiguration.java)。
+`browser.remote.enabled=true` 时自动注册 `RemoteBrowser`（含 `BrowserRuntime`、`BrowserEnvironmentStore`、`BrowserSessionManager`）与 WebSocket 端点 `RemoteBrowserWebSocketConfigurer`；所有 Bean 都是 `@ConditionalOnMissingBean`，可以直接覆盖。自动配置入口见 [`RemoteBrowserAutoConfiguration`](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserAutoConfiguration.java) 与 [`RemoteBrowserWebSocketAutoConfiguration`](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserWebSocketAutoConfiguration.java)。
 
 WebSocket 默认只接受同源连接；需要跨源时显式配置 `browser.remote.allowed-origin-patterns`。
 
@@ -81,47 +81,47 @@ WebSocket 默认只接受同源连接；需要跨源时显式配置 `browser.rem
 - `locale` 使用 BCP 47 标签，同时写入 Chrome 的 `--accept-lang` 与页面 locale 覆盖，保证 `navigator.language`、`navigator.languages` 与请求头一致。
 - `timezone` 使用 IANA 时区标识，`colorScheme` 为 `LIGHT`、`DARK` 或 `NO_PREFERENCE`。
 - `deviceScaleFactor` 范围为 `0.5` 至 `4.0`，通过 Chrome 的设备像素比启动参数应用。
-- `permissions` 使用 [`BrowserPermission.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserPermission.java) 中的枚举名，按 CDP 权限类型授权。
+- `permissions` 使用 [`BrowserPermission.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserPermission.java) 中的枚举名，按 CDP 权限类型授权。
 
 画像在 Profile 租约创建时读取，运行中不热更新；修改后新建会话生效。视口尺寸由页面 `viewport.resize` 流程管理，不写入画像。
 
 ## 浏览器行为验证
 
-启动参数与原生环境行为的契约见 [BrowserStealthTest](../src/test/java/dev/w0fv1/vaadmin/remotebrowser/BrowserStealthTest.java)。脚本执行是显式公开能力，调用方式见 [API](api.md)。
+启动参数与原生环境行为的契约见 [BrowserStealthTest](../src/test/java/cn/firco/vaadmin/remotebrowser/BrowserStealthTest.java)。脚本执行是显式公开能力，调用方式见 [API](api.md)。
 
 ## 结构
 
 | 职责 | 入口 |
 | --- | --- |
-| 对外门面 | [`RemoteBrowser.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowser.java)、[`RemoteBrowserSession.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserSession.java) |
-| Vaadin 组件 | [`RemoteBrowserViewer.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserViewer.java)、[`BrowserStreamComponent.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserStreamComponent.java)、[`browser-stream.js`](../src/main/resources/META-INF/frontend/browser-stream.js) |
-| 自动配置 | [`RemoteBrowserAutoConfiguration.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserAutoConfiguration.java)、[`RemoteBrowserWebSocketAutoConfiguration.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/RemoteBrowserWebSocketAutoConfiguration.java) |
-| 运行配置 | [`BrowserRuntimeProperties.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserRuntimeProperties.java) |
-| 浏览器进程与启动参数 | [`BrowserRuntime.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserRuntime.java)、[`ChromeProcess.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/ChromeProcess.java)、[`ChromeBrowser.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/ChromeBrowser.java) |
-| 可执行文件定位 | [`BrowserChannel.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserChannel.java) |
-| DevTools 协议传输 | [`CdpConnection.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/CdpConnection.java)、[`CdpSession.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/CdpSession.java) |
-| Profile 目录与租约 | [`BrowserProfileRegistry.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserProfileRegistry.java) |
-| 环境画像与校验 | [`BrowserEnvironmentProfile.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserEnvironmentProfile.java)、[`BrowserEnvironmentStore.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserEnvironmentStore.java) |
-| 页面环境覆盖 | [`BrowserPageEnvironment.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserPageEnvironment.java) |
-| 会话、输入与失败状态 | [`BrowserSession.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserSession.java)、[`BrowserSessionManager.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserSessionManager.java) |
-| 输入协议 | [`BrowserInput.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserInput.java)、[`BrowserKeyInput.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserKeyInput.java) |
-| 标签页与采帧 | [`BrowserTab.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserTab.java)、[`BrowserViewport.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserViewport.java) |
-| WebSocket 协议与遥测 | [`BrowserStreamHandler.java`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserStreamHandler.java) |
+| 对外门面 | [`RemoteBrowser.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowser.java)、[`RemoteBrowserSession.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserSession.java) |
+| Vaadin 组件 | [`RemoteBrowserViewer.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserViewer.java)、[`BrowserStreamComponent.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserStreamComponent.java)、[`browser-stream.js`](../src/main/resources/META-INF/frontend/browser-stream.js) |
+| 自动配置 | [`RemoteBrowserAutoConfiguration.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserAutoConfiguration.java)、[`RemoteBrowserWebSocketAutoConfiguration.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowserWebSocketAutoConfiguration.java) |
+| 运行配置 | [`BrowserRuntimeProperties.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserRuntimeProperties.java) |
+| 浏览器进程与启动参数 | [`BrowserRuntime.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserRuntime.java)、[`ChromeProcess.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/ChromeProcess.java)、[`ChromeBrowser.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/ChromeBrowser.java) |
+| 可执行文件定位 | [`BrowserChannel.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserChannel.java) |
+| DevTools 协议传输 | [`CdpConnection.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/CdpConnection.java)、[`CdpSession.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/CdpSession.java) |
+| Profile 目录与租约 | [`BrowserProfileRegistry.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserProfileRegistry.java) |
+| 环境画像与校验 | [`BrowserEnvironmentProfile.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserEnvironmentProfile.java)、[`BrowserEnvironmentStore.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserEnvironmentStore.java) |
+| 页面环境覆盖 | [`BrowserPageEnvironment.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserPageEnvironment.java) |
+| 会话、输入与失败状态 | [`BrowserSession.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserSession.java)、[`BrowserSessionManager.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserSessionManager.java) |
+| 输入协议 | [`BrowserInput.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserInput.java)、[`BrowserKeyInput.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserKeyInput.java) |
+| 标签页与采帧 | [`BrowserTab.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserTab.java)、[`BrowserViewport.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserViewport.java) |
+| WebSocket 协议与遥测 | [`BrowserStreamHandler.java`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserStreamHandler.java) |
 
-前端到服务端使用 `viewport.resize`、`tab.*`、`stream.configure`、指针消息（`move`/`down`/`up`/`cancel`/`context`/`wheel`）、键盘消息（`key`）与输入法提交（`text`）；服务端帧协议与视口尺寸见 [`BrowserFrame`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserFrame.java) 和 [`BrowserStreamHandler`](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserStreamHandler.java)。
+前端到服务端使用 `viewport.resize`、`tab.*`、`stream.configure`、指针消息（`move`/`down`/`up`/`cancel`/`context`/`wheel`）、键盘消息（`key`）与输入法提交（`text`）；服务端帧协议与视口尺寸见 [`BrowserFrame`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserFrame.java) 和 [`BrowserStreamHandler`](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserStreamHandler.java)。
 
 
 ## 发布验证
 
-[BrowserRuntimeProbe](../src/main/java/dev/w0fv1/vaadmin/remotebrowser/BrowserRuntimeProbe.java) 提供命令行探针，使用随包浏览器创建直连 headless 私有会话并执行脚本，成功输出 `BROWSER_RUNTIME_OK`，失败以非零退出。将库及其依赖置于 classpath 后运行：
+[BrowserRuntimeProbe](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserRuntimeProbe.java) 提供命令行探针，使用随包浏览器创建直连 headless 私有会话并执行脚本，成功输出 `BROWSER_RUNTIME_OK`，失败以非零退出。将库及其依赖置于 classpath 后运行：
 
 ```sh
-java -cp 'lib/*' dev.w0fv1.vaadmin.remotebrowser.BrowserRuntimeProbe
+java -cp 'lib/*' cn.firco.vaadmin.remotebrowser.BrowserRuntimeProbe
 ```
 
 探针保留正常沙箱设置，关闭会话并清理私有目录，不下载或安装系统软件。应在目标机器切流前运行，验证目标平台及运行依赖。
 
-字体覆盖回归见 [BundledArabicFontTest](../src/test/java/dev/w0fv1/vaadmin/remotebrowser/BundledArabicFontTest.java)，通过 `BROWSER_FONT_RUNTIME` 指向待验证的 Linux `runtime.zip`，检查实际归档中的阿拉伯文字形覆盖。
+字体覆盖回归见 [BundledArabicFontTest](../src/test/java/cn/firco/vaadmin/remotebrowser/BundledArabicFontTest.java)，通过 `BROWSER_FONT_RUNTIME` 指向待验证的 Linux `runtime.zip`，检查实际归档中的阿拉伯文字形覆盖。
 
 Linux 运行包的 `licenses/` 保存依赖包版权文件及实际包版本清单，随二进制一同分发。
 

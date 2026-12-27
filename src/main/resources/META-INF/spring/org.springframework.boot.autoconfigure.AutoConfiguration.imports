@@ -1,2 +1,2 @@
-dev.w0fv1.vaadmin.remotebrowser.RemoteBrowserAutoConfiguration
-dev.w0fv1.vaadmin.remotebrowser.RemoteBrowserWebSocketAutoConfiguration
+cn.firco.vaadmin.remotebrowser.RemoteBrowserAutoConfiguration
+cn.firco.vaadmin.remotebrowser.RemoteBrowserWebSocketAutoConfiguration

@@ -221,7 +221,6 @@ class BrowserStreamElement extends HTMLElement {
     this.#failedOpens = 0
     this.#deadSession = false
     this.#canvas?.classList.remove('is-ready')
-    this.#updateOverlay()
     this.#connect()
   }
 
@@ -354,7 +353,6 @@ class BrowserStreamElement extends HTMLElement {
     this.hud.className = 'brs-hud'
     this.overlay = document.createElement('div')
     this.overlay.className = 'brs-overlay'
-    this.overlay.textContent = '连接中…'
     stage.append(canvas, this.hud, this.overlay)
     this.#canvas = canvas
 
@@ -469,6 +467,7 @@ class BrowserStreamElement extends HTMLElement {
     this.#pending = null
     clearTimeout(this.#reconnectTimer)
     clearInterval(this.#livenessTimer)
+    this.#updateOverlay()
     if (!id) return
     this.#latestFrameId = -1
     this.#chunks.clear()
@@ -531,9 +530,9 @@ class BrowserStreamElement extends HTMLElement {
     }
     this.overlay.hidden = false
     if (!this.#sessionId) {
-      this.overlay.textContent = '点「启动浏览器」开始'
+      this.overlay.textContent = '尚未打开浏览器窗口'
     } else if (this.#deadSession) {
-      this.overlay.textContent = '会话已失效，请重新点击「启动浏览器」'
+      this.overlay.textContent = '会话已失效，请重新打开窗口'
     } else if (this.#socket?.readyState === WebSocket.OPEN) {
       this.overlay.textContent = '等待画面…'
     } else {
@@ -583,7 +582,8 @@ class BrowserStreamElement extends HTMLElement {
     const generation = this.#socketGeneration
     try {
       stale?.close()
-    } catch (ignored) {
+    } catch (error) {
+      console.debug("Browser stream reconnect close failed", error)
     }
     this.#scheduleReconnect(generation)
   }
@@ -669,7 +669,7 @@ class BrowserStreamElement extends HTMLElement {
     const failure = browser.lastFailure
       ? ` | 最近错误 ${browser.lastFailure.operation}: ${browser.lastFailure.message}`
       : ''
-    this.browserInfo.textContent = `浏览器 | ${browser.engine} ${browser.browserVersion} | CDP ${browser.protocolVersion} | 运行 ${runtime} | 环境 ${browser.environmentMode || 'NATIVE'} | 配置 ${browser.profileId || '--'} | Context ${browser.contextOpen ? 'OPEN' : 'CLOSED'} | 标签页 ${browser.tabCount} | 当前 ${browser.activeTitle || '无标题'} | ${browser.activeUrl || 'about:blank'} | ${network} | 服务端帧 ${stream.framesSent} | 流量 ${this.#bytes(stream.bytesSent)} | 当前帧 ${this.#bytes(stream.lastFrameBytes)} | 输入 ${input.lastAppliedSequence ?? '--'}/${input.lastReceivedSequence ?? '--'} | 队列 ${input.pendingOperations ?? '--'} | 拒绝 ${input.rejectedOperations ?? '--'}${failure}`
+    this.browserInfo.textContent = `浏览器 | ${browser.engine} ${browser.browserVersion} | CDP ${browser.protocolVersion} | 运行 ${runtime} | 环境 ${browser.environmentMode || 'NATIVE'} | Context ${browser.contextOpen ? 'OPEN' : 'CLOSED'} | 标签页 ${browser.tabCount} | 当前 ${browser.activeTitle || '无标题'} | ${browser.activeUrl || 'about:blank'} | ${network} | 服务端帧 ${stream.framesSent} | 流量 ${this.#bytes(stream.bytesSent)} | 当前帧 ${this.#bytes(stream.lastFrameBytes)} | 输入 ${input.lastAppliedSequence ?? '--'}/${input.lastReceivedSequence ?? '--'} | 队列 ${input.pendingOperations ?? '--'} | 拒绝 ${input.rejectedOperations ?? '--'}${failure}`
   }
 
   #bytes(value) {
@@ -814,7 +814,10 @@ class BrowserStreamElement extends HTMLElement {
       this.#pending = null
       try {
         if (!pending) return
-        const bitmap = await createImageBitmap(new Blob([pending.buffer], {type: 'image/jpeg'})).catch(() => null)
+        const bitmap = await createImageBitmap(new Blob([pending.buffer], {type: 'image/jpeg'})).catch(error => {
+          console.debug('Browser frame decode failed', error)
+          return null
+        })
         if (!bitmap) return
         try {
           if (pending.generation !== this.#socketGeneration) return
@@ -961,7 +964,8 @@ class BrowserStreamElement extends HTMLElement {
     try {
       const text = await navigator.clipboard.readText()
       if (text) this.#send({type: 'text', text})
-    } catch (ignored) {
+    } catch (error) {
+      console.error('Browser clipboard read failed', error)
     }
   }
 
@@ -977,7 +981,8 @@ class BrowserStreamElement extends HTMLElement {
     try {
       await navigator.clipboard.writeText(text)
       return
-    } catch (ignored) {
+    } catch (error) {
+      console.error('Browser clipboard write failed', error)
     }
     const area = document.createElement('textarea')
     area.value = text

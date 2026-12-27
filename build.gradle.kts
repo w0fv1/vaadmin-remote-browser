@@ -5,7 +5,7 @@ plugins {
     `maven-publish`
 }
 
-group = "dev.w0fv1"
+group = "cn.firco"
 version = "0.4.0"
 
 java {
@@ -50,6 +50,7 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-websocket")
 
     implementation("tools.jackson.core:jackson-databind")
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.awaitility:awaitility")

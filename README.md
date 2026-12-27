@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-将真实 Chrome / Edge 的页面嵌入 Spring Boot + Vaadin 应用，通过 DevTools 控制浏览器，通过 WebSocket 传递画面与输入。支持 Linux headless、持久化与私有会话、直连代理策略、纯页面交互和浏览器资源读取。
+将真实 Chrome / Edge 的页面嵌入 Spring Boot + Vaadin 应用，通过 DevTools 控制浏览器，通过 WebSocket 传递画面与输入。支持 Linux headless、持久化与私有会话、HTTP/SOCKS5 会话及标签页代理、纯页面交互和浏览器资源读取。
 
 这是独立的 Java 库与 Spring Boot 自动配置模块，不依赖 Nfirco、Userver 或其他平台业务。仓库包含最小 [示例应用](sample)。
 
@@ -33,9 +33,11 @@ BrowserResource image = browser.loadResource(url, "image/", BrowserProxyMode.DIR
 byte[] bytes = image.content();
 ```
 
+也可以直接创建浏览器并为单个会话或标签页指定代理端点。宿主可实现 `BrowserProxyProvider`，通过代码设置 Profile 默认节点或为单个标签页指定节点。见 [代理接入示例](docs/api.md#代理)。
+
 ## 接入与分发
 
-库具有独立版本和 Maven publication，坐标为 `dev.w0fv1:vaadmin-remote-browser`，版本以 [构建文件](build.gradle.kts) 为准。这里不假定该版本已发布到 Maven Central。
+库具有独立版本和 Maven publication，坐标为 `cn.firco:vaadmin-remote-browser`，版本以 [构建文件](build.gradle.kts) 为准。这里不假定该版本已发布到 Maven Central。
 
 本地安装：
 
@@ -61,6 +63,3 @@ implementation(project(":vaadmin-remote-browser"))
 ## 许可证
 
 [MIT License](LICENSE)。浏览器及其他第三方依赖遵循各自许可证，不属于本仓库的 MIT 授权范围。
-
-
-持久配置也可显式直连：`browser.open(profileId, url, BrowserProxyMode.DIRECT)`。同一配置已打开时只允许相同代理策略共享会话；切换策略前需关闭已有引用。无代理设置不会清空该配置的登录数据。

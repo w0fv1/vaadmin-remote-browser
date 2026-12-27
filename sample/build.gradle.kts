@@ -5,7 +5,7 @@ plugins {
     id("com.vaadin")
 }
 
-group = "dev.w0fv1"
+group = "cn.firco"
 version = "0.3.0"
 
 java {
@@ -17,7 +17,7 @@ vaadin {
 }
 
 springBoot {
-    mainClass.set("dev.w0fv1.vaadmin.remotebrowser.sample.RemoteBrowserSampleApplication")
+    mainClass.set("cn.firco.vaadmin.remotebrowser.sample.RemoteBrowserSampleApplication")
 }
 
 dependencies {
