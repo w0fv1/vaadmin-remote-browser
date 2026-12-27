@@ -31,7 +31,10 @@ class BrowserStreamLayoutTest {
                     <script>
                     window.WebSocket = class {
                       static OPEN = 1; readyState = 1;
-                      constructor() { window.socket = this; setTimeout(() => this.onopen?.(), 0); }
+                      constructor(url) {
+                        window.socket = this;
+                        setTimeout(() => url.endsWith('/expired') ? this.onclose?.() : this.onopen?.(), 0);
+                      }
                       send() {} close() {}
                     };
                     </script><script type="module" src="/stream.js"></script></body></html>
@@ -48,6 +51,9 @@ class BrowserStreamLayoutTest {
         BrowserSessionManager manager = new BrowserSessionManager(new BrowserRuntime(properties, mapper), properties, new BrowserEnvironmentStore(properties, mapper), mapper);
         try (RemoteBrowserSession session = manager.openPrivate(BrowserProfileId.DEFAULT, "http://127.0.0.1:" + server.getAddress().getPort())) {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(session.evaluate("!!document.querySelector('canvas')").asBoolean()).isTrue());
+            assertThat(session.evaluate("document.querySelector('.brs-overlay').textContent").asString())
+                    .isEqualTo("尚未打开浏览器窗口");
+            assertThat(session.evaluate("document.querySelectorAll('.brs-tabbar select, .brs-toolbar select').length").asInt()).isZero();
             session.evaluate("document.querySelector('browser-stream').sessionId = 'fixture'");
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(session.evaluate("!!window.socket?.onmessage").asBoolean()).isTrue());
             session.evaluate("""
@@ -106,6 +112,10 @@ class BrowserStreamLayoutTest {
             session.session().key(new BrowserKeyInput("Tab", "Tab", 9, 0, false, java.util.Set.of(BrowserModifier.SHIFT)));
             await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
                     assertThat(session.evaluate("document.activeElement.id").asString()).isEqualTo("host-prev"));
+            session.evaluate("document.querySelector('browser-stream').sessionId = 'expired'");
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                    assertThat(session.evaluate("document.querySelector('.brs-overlay').textContent").asString())
+                            .isEqualTo("会话已失效，请重新打开窗口"));
         } finally {
             manager.shutdown();
             server.stop(0);

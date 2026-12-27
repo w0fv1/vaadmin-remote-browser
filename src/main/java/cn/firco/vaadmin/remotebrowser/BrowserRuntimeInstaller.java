@@ -1,11 +1,11 @@
 package cn.firco.vaadmin.remotebrowser;
 
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -17,10 +17,11 @@ import java.util.zip.ZipInputStream;
 import java.util.stream.Stream;
 
 final class BrowserRuntimeInstaller {
-    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(30);
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NORMAL)
+    private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
             .connectTimeout(Duration.ofSeconds(30))
+            .callTimeout(Duration.ofMinutes(30))
+            .readTimeout(Duration.ZERO)
+            .followSslRedirects(false)
             .build();
 
     private final Path cacheRoot;
@@ -74,19 +75,12 @@ final class BrowserRuntimeInstaller {
         if (url == null || url.isBlank() || "PENDING".equals(url)) {
             throw new IllegalStateException("浏览器运行时下载地址缺失");
         }
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(DOWNLOAD_TIMEOUT)
-                .GET()
-                .build();
-        HttpResponse<Path> response;
-        try {
-            response = CLIENT.send(request, HttpResponse.BodyHandlers.ofFile(target));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IOException("浏览器运行时下载被中断", interrupted);
-        }
-        if (response.statusCode() != 200) {
-            throw new IllegalStateException("浏览器运行时下载失败，HTTP " + response.statusCode());
+        Request request = new Request.Builder().url(url).get().build();
+        try (Response response = CLIENT.newCall(request).execute()) {
+            if (response.code() != 200) {
+                throw new IllegalStateException("浏览器运行时下载失败，HTTP " + response.code());
+            }
+            Files.copy(response.body().byteStream(), target);
         }
     }
 

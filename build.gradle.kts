@@ -50,6 +50,7 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-websocket")
 
     implementation("tools.jackson.core:jackson-databind")
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.awaitility:awaitility")

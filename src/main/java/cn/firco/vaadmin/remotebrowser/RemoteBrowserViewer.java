@@ -5,45 +5,41 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.select.Select;
+
+import java.util.Objects;
 
 public final class RemoteBrowserViewer extends VerticalLayout {
     public static final String DEFAULT_URL = "https://example.com/";
 
+    private static final System.Logger LOG = System.getLogger(RemoteBrowserViewer.class.getName());
     private final RemoteBrowser browser;
-    private final Select<BrowserProfileId> profile = new Select<>("浏览器配置");
     private final Button start = new Button("启动浏览器", event -> open());
-    private final Button persistentWindow = new Button("启动持久会话", event -> openPersistent());
     private final Button stop = new Button("关闭会话", event -> close());
-    private final Div status = new Div();
+    private final Div error = new Div();
     private final BrowserStreamComponent stream = new BrowserStreamComponent();
+    private BrowserProfileId profile = BrowserProfileId.DEFAULT;
     private String initialUrl = DEFAULT_URL;
     private RemoteBrowserSession session;
-    private BrowserProfileId activeProfile;
-    private boolean privateMode;
 
     public RemoteBrowserViewer(RemoteBrowser browser) {
         this.browser = browser;
-        profile.setItems(browser.profiles());
-        profile.setItemLabelGenerator(BrowserProfileId::value);
-        profile.setValue(BrowserProfileId.DEFAULT);
         stream.setStreamPath(browser.streamPath());
         setSizeFull();
         setSpacing(true);
-        HorizontalLayout actions = new HorizontalLayout(start, persistentWindow, stop);
+        HorizontalLayout actions = new HorizontalLayout(start, stop);
         actions.setPadding(false);
-        add(profile, actions, status, stream);
+        error.setVisible(false);
+        error.getElement().setAttribute("role", "alert");
+        add(actions, error, stream);
         expand(stream);
-        renderStatus();
     }
 
     public void setInitialUrl(String url) {
         initialUrl = url == null || url.isBlank() ? DEFAULT_URL : url.trim();
-        renderStatus();
     }
 
     public void setProfile(BrowserProfileId profileId) {
-        profile.setValue(profileId);
+        profile = Objects.requireNonNull(profileId);
     }
 
     public void open() {
@@ -65,7 +61,7 @@ public final class RemoteBrowserViewer extends VerticalLayout {
         }
         stream.setSessionId(null);
         start.setText("启动浏览器");
-        renderStatus();
+        error.setVisible(false);
     }
 
     @Override
@@ -75,34 +71,16 @@ public final class RemoteBrowserViewer extends VerticalLayout {
 
     private void open(boolean requestedPrivate) {
         close();
-        BrowserProfileId profileId = profile.getValue();
-        if (profileId == null) {
-            status.setText("请选择浏览器配置");
-            return;
-        }
         try {
             session = requestedPrivate
-                    ? browser.openPrivate(profileId, initialUrl)
-                    : browser.open(profileId, initialUrl);
-            activeProfile = profileId;
-            privateMode = requestedPrivate;
+                    ? browser.openPrivate(profile, initialUrl)
+                    : browser.open(profile, initialUrl);
             stream.setSessionId(session.sessionId());
             start.setText("重启浏览器");
-            renderStatus();
         } catch (RuntimeException failure) {
-            status.setText("创建会话失败：" + failure.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "启动远程浏览器失败", failure);
+            error.setText("无法启动浏览器，请检查配置并重试");
+            error.setVisible(true);
         }
-    }
-
-    private void renderStatus() {
-        if (session == null) {
-            status.setText("尚未创建会话，首个标签页地址 " + initialUrl);
-            return;
-        }
-        String source = privateMode
-                ? "独立会话，环境模板 " + activeProfile.value() + "，关闭后清空全部状态"
-                : "持久配置 " + activeProfile.value();
-        status.setText("会话 " + session.sessionId() + " 已就绪，" + source
-                + "，环境 " + session.environmentMode());
     }
 }

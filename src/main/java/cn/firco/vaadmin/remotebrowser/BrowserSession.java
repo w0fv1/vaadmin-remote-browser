@@ -1,15 +1,18 @@
 package cn.firco.vaadmin.remotebrowser;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -62,6 +65,7 @@ final class BrowserSession {
     private final BrowserMediaPolicy mediaPolicy;
     private final BrowserProfileLease profileLease;
     private final BrowserUserAgent userAgent;
+    private final BrowserProxyContexts proxyContexts;
     private final ThreadPoolExecutor inputLane;
     private final ExecutorService captureLane;
     private final ExecutorService navigationLane;
@@ -72,6 +76,7 @@ final class BrowserSession {
     private final Object lifecycleLock = new Object();
     private final Map<String, BrowserTab> tabs = new LinkedHashMap<>();
     private final Map<String, BrowserTab> tabsByTarget = new LinkedHashMap<>();
+    private final Map<String, String> contextsByTarget = new LinkedHashMap<>();
     private final AtomicLong version = new AtomicLong();
     private final AtomicLong lastReceivedInputSequence = new AtomicLong(-1);
     private final AtomicLong lastAppliedInputSequence = new AtomicLong(-1);
@@ -105,7 +110,22 @@ final class BrowserSession {
             BrowserMediaPolicy mediaPolicy,
             BrowserProfileLease profileLease,
             BrowserUserAgent userAgent) {
+        this(id, browser, mapper, mode, channel, mediaPolicy, profileLease, userAgent, null, null);
+    }
+
+    BrowserSession(
+            String id,
+            ChromeBrowser browser,
+            ObjectMapper mapper,
+            BrowserMode mode,
+            BrowserChannel channel,
+            BrowserMediaPolicy mediaPolicy,
+            BrowserProfileLease profileLease,
+            BrowserUserAgent userAgent,
+            BrowserProxyProvider proxies,
+            BrowserProxyProvider.Lease proxyLease) {
         this.id = id;
+        this.proxyContexts = new BrowserProxyContexts(browser, mapper, proxies, proxyLease);
         this.profileId = profileLease.profileId();
         this.browser = browser;
         this.mapper = mapper;
@@ -325,6 +345,30 @@ final class BrowserSession {
         execute(() -> createTab(normalizeUrl(url)));
     }
 
+    String openTab(String url, String nodeId) {
+        return submit(() -> createProxiedTab(normalizeUrl(url), proxyContexts.create(nodeId)).id());
+    }
+
+    String openTab(String url, URI endpoint) {
+        return submit(() -> createProxiedTab(normalizeUrl(url), proxyContexts.create(endpoint)).id());
+    }
+
+    String switchTabProxy(String tabId, @Nullable String nodeId) {
+        return submit(() -> {
+            BrowserTab tab = tabs.get(tabId);
+            if (tab == null) throw new IllegalArgumentException("标签页不存在");
+            String contextId = contextsByTarget.getOrDefault(tab.targetId(), "");
+            if (nodeId == null ? !proxyContexts.contains(contextId) : Objects.equals(proxyContexts.node(contextId), nodeId)) {
+                return tabId;
+            }
+            BrowserTab replacement = nodeId == null
+                    ? createTab(tab.url())
+                    : createProxiedTab(tab.url(), proxyContexts.create(nodeId));
+            closeTarget(tab.targetId());
+            return replacement.id();
+        });
+    }
+
     public void activateTab(String tabId) {
         execute(() -> activateExistingTab(tabId));
     }
@@ -347,12 +391,13 @@ final class BrowserSession {
         execute(() -> {
             BrowserTab tab = tabs.get(tabId);
             if (tab == null) return;
-            if (tabs.size() == 1) {
+            if (tabs.size() == 1 && !contextsByTarget.containsKey(tab.targetId())) {
                 tab.startNavigation("about:blank");
                 tab.navigate("about:blank");
                 publish();
                 return;
             }
+            if (tabs.size() == 1) createTab("about:blank");
             closeTarget(tab.targetId());
         });
     }
@@ -577,6 +622,7 @@ final class BrowserSession {
             }
             captureLane.shutdownNow();
             navigationLane.shutdownNow();
+            proxyContexts.close();
             profileLease.close();
         } finally {
             if (interrupted) Thread.currentThread().interrupt();
@@ -618,7 +664,24 @@ final class BrowserSession {
     }
 
     private BrowserTab createTab(String url) {
-        BrowserTab tab = createBlankTab();
+        return createTab(url, null);
+    }
+
+    private BrowserTab createProxiedTab(String url, String contextId) {
+        try {
+            return createTab(url, contextId);
+        } catch (RuntimeException failure) {
+            try {
+                proxyContexts.dispose(contextId);
+            } catch (RuntimeException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private BrowserTab createTab(String url, String contextId) {
+        BrowserTab tab = createBlankTab(contextId);
         String target = normalizeUrl(url);
         tab.startNavigation(target);
         publish();
@@ -627,10 +690,16 @@ final class BrowserSession {
     }
 
     private BrowserTab createBlankTab() {
+        return createBlankTab(null);
+    }
+
+    private BrowserTab createBlankTab(String contextId) {
         ObjectNode parameters = mapper.createObjectNode();
         parameters.put("url", "about:blank");
-        parameters.put("newWindow", false);
+        boolean defaultWindowOpen = tabsByTarget.size() > contextsByTarget.size();
+        parameters.put("newWindow", contextId != null || !defaultWindowOpen);
         parameters.put("background", false);
+        if (contextId != null) parameters.put("browserContextId", contextId);
         String targetId = browser.call("Target.createTarget", parameters).path("targetId").asString("");
         BrowserTab tab = register(targetId);
         activeTabId = tab.id();
@@ -661,7 +730,10 @@ final class BrowserSession {
                 userAgent);
 
         tab.applyEnvironment(environment);
-        tab.applyTargetInfo(session.call("Target.getTargetInfo", null).path("targetInfo"));
+        JsonNode targetInfo = session.call("Target.getTargetInfo", null).path("targetInfo");
+        String contextId = targetInfo.path("browserContextId").asString("");
+        if (proxyContexts.contains(contextId)) contextsByTarget.put(targetId, contextId);
+        tab.applyTargetInfo(targetInfo);
         tab.onLoad(() -> execute(() -> {
             if (tabs.get(tab.id()) != tab) return;
             try {
@@ -722,8 +794,10 @@ final class BrowserSession {
             pressedButton = null;
             pressedTabId = null;
         }
+        String contextId = contextsByTarget.remove(targetId);
         if (tabs.isEmpty() && browser.isOpen()) createTab("about:blank");
         publish();
+        if (contextId != null && browser.isOpen()) proxyContexts.disposeIfEmpty(contextId);
     }
 
     private void closeTarget(String targetId) {
@@ -853,7 +927,8 @@ final class BrowserSession {
         return "https://" + value;
     }
 
-    public record TabState(String id, String title, String url, boolean loading, String error, boolean canGoBack, boolean canGoForward) {
+    public record TabState(String id, String title, String url, boolean loading, String error,
+                           boolean canGoBack, boolean canGoForward) {
     }
 
     public record TabsState(

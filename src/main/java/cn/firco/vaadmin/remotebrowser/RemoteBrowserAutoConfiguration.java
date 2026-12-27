@@ -34,8 +34,10 @@ public class RemoteBrowserAutoConfiguration {
             BrowserRuntime runtime,
             BrowserRuntimeProperties properties,
             BrowserEnvironmentStore environments,
-            ObjectProvider<ObjectMapper> mappers) {
+            ObjectProvider<ObjectMapper> mappers,
+            ObjectProvider<BrowserProxyProvider> proxies) {
         return new BrowserSessionManager(
-                runtime, properties, environments, mappers.getIfAvailable(ObjectMapper::new));
+                runtime, properties, environments, mappers.getIfAvailable(ObjectMapper::new),
+                proxies.getIfAvailable());
     }
 }
