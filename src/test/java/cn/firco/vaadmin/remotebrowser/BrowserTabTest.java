@@ -5,7 +5,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -37,9 +39,9 @@ class BrowserTabTest {
     @Test
     void waitsForTheCurrentLoaderAndItsLoadEvent() throws Exception {
         when(session.call(eq("Page.navigate"), any())).thenReturn(mapper.createObjectNode().put("loaderId", "new"));
-        try (var worker = Executors.newSingleThreadExecutor()) {
-            var result = worker.submit(tab.prepareOpening("about:blank"));
-            var listener = events.get(3, TimeUnit.SECONDS);
+        try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
+            Future<?> result = worker.submit(tab.prepareOpening("about:blank"));
+            Consumer<JsonNode> listener = events.get(3, TimeUnit.SECONDS);
             listener.accept(mapper.createObjectNode().put("name", "load").put("loaderId", "old"));
             listener.accept(mapper.createObjectNode().put("name", "init").put("loaderId", "new"));
             assertThatThrownBy(() -> result.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
@@ -74,7 +76,7 @@ class BrowserTabTest {
 
     @Test
     void targetClosingDuringCleanupPreservesTheNavigationFailure() {
-        var failure = new IllegalStateException("navigation interrupted");
+        IllegalStateException failure = new IllegalStateException("navigation interrupted");
         when(session.call(eq("Page.navigate"), any())).thenThrow(failure);
         when(session.call("Page.setLifecycleEventsEnabled", mapper.createObjectNode().put("enabled", false)))
                 .thenThrow(new IllegalStateException("target closed"));

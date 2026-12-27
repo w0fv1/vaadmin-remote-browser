@@ -309,9 +309,9 @@ final class BrowserSessionContractTest {
                 new BrowserProfileId("nonblocking-open"), "http://127.0.0.1:" + slow.getAddress().getPort() + "/")) {
             BrowserSession session = lease.session();
             assertThat(session.state().tabs().getFirst().loading()).isTrue();
-            try (var worker = Executors.newSingleThreadExecutor()) {
+            try (ExecutorService worker = Executors.newSingleThreadExecutor()) {
                 try {
-                    var result = worker.submit(() -> lease.evaluate("document.title").asString());
+                    Future<String> result = worker.submit(() -> lease.evaluate("document.title").asString());
                     org.assertj.core.api.Assertions.assertThatThrownBy(() -> result.get(200, TimeUnit.MILLISECONDS))
                             .isInstanceOf(java.util.concurrent.TimeoutException.class);
                     assertThat(session.capture()).isNotNull();
