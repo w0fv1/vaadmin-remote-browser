@@ -49,7 +49,7 @@ public final class RemoteBrowserViewer extends VerticalLayout {
     private void configureDefaultProxy(BrowserProxyProvider provider) {
         defaultProxy.setEmptySelectionAllowed(true);
         defaultProxy.setEmptySelectionCaption("系统代理");
-        defaultProxy.setItemLabelGenerator(BrowserProxyProvider.Node::name);
+        defaultProxy.setItemLabelGenerator(node -> node == null ? defaultProxy.getEmptySelectionCaption() : node.name());
         profile.addValueChangeListener(event -> refreshDefaultProxy(provider));
         defaultProxy.addValueChangeListener(event -> {
             if (!event.isFromClient()) return;
