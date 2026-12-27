@@ -14,9 +14,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.awaitility.Awaitility.await;
 
 final class BrowserProxySessionTest {
@@ -110,6 +115,66 @@ final class BrowserProxySessionTest {
             }
         } finally {
             proxy.stop(0);
+        }
+    }
+
+    @Test
+    void opensWindowThroughSelectedNodeAndPreservesWindowProfileWhenReopened() throws IOException {
+        HttpServer proxy = proxy("window");
+        try {
+            URI endpoint = URI.create("http://127.0.0.1:" + proxy.getAddress().getPort());
+            BrowserProxyProvider provider = mock(BrowserProxyProvider.class);
+            BrowserProxyProvider.Lease firstProxy = mock(BrowserProxyProvider.Lease.class);
+            BrowserProxyProvider.Lease secondProxy = mock(BrowserProxyProvider.Lease.class);
+            when(provider.acquire("window")).thenReturn(firstProxy, secondProxy);
+            when(firstProxy.endpoint()).thenReturn(endpoint);
+            when(secondProxy.endpoint()).thenReturn(endpoint);
+            BrowserRuntimeProperties properties = new BrowserRuntimeProperties(
+                    BrowserMode.HEADLESS, BrowserChannel.CHROME, root, null);
+            RemoteBrowser browser = RemoteBrowser.create(properties, provider);
+            UUID windowId = UUID.randomUUID();
+
+            try (RemoteBrowserSession lease = browser.openWindow(windowId, URL, BrowserProxyMode.SYSTEM, "window")) {
+                awaitTitle(lease.session(), "window");
+                assertThat(lease.profileId().value()).isEqualTo(windowId.toString());
+                lease.evaluate("localStorage.setItem('window', 'persisted')");
+            }
+            verify(firstProxy).close();
+
+            try (RemoteBrowserSession lease = browser.openWindow(windowId, URL, BrowserProxyMode.SYSTEM, "window")) {
+                awaitTitle(lease.session(), "window");
+                assertThat(lease.evaluate("localStorage.getItem('window')").asString()).isEqualTo("persisted");
+            }
+            verify(secondProxy).close();
+        } finally {
+            proxy.stop(0);
+        }
+    }
+
+    @Test
+    void refusesUnavailableWindowNodeAndReleasesWindowAndProxyLeases() {
+        BrowserProxyProvider provider = mock(BrowserProxyProvider.class);
+        BrowserProxyProvider.Lease invalid = mock(BrowserProxyProvider.Lease.class);
+        when(provider.acquire("missing")).thenThrow(new IllegalStateException("节点不存在"));
+        when(provider.acquire("invalid")).thenReturn(invalid);
+        when(invalid.endpoint()).thenReturn(URI.create("https://127.0.0.1:8080"));
+        BrowserRuntimeProperties properties = new BrowserRuntimeProperties(
+                BrowserMode.HEADLESS, BrowserChannel.CHROME, root, null);
+        RemoteBrowser browser = RemoteBrowser.create(properties, provider);
+        UUID windowId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> browser.openWindow(windowId, "about:blank", BrowserProxyMode.SYSTEM, "missing"))
+                .isInstanceOf(IllegalStateException.class).hasRootCauseMessage("节点不存在");
+        assertThatThrownBy(() -> browser.openWindow(windowId, "about:blank", BrowserProxyMode.SYSTEM, "absent-lease"))
+                .isInstanceOf(IllegalStateException.class).hasRootCauseMessage("代理节点未返回连接");
+        assertThatThrownBy(() -> browser.openWindow(windowId, "about:blank", BrowserProxyMode.SYSTEM, "invalid"))
+                .isInstanceOf(IllegalStateException.class).hasRootCauseMessage("代理端点需要 HTTP 或 SOCKS5 地址和端口");
+        verify(invalid).close();
+        assertThatThrownBy(() -> browser.openWindow(windowId, "about:blank", BrowserProxyMode.DIRECT, "invalid"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        try (RemoteBrowserSession lease = browser.openWindow(windowId, "about:blank", BrowserProxyMode.DIRECT)) {
+            assertThat(lease.isAvailable()).isTrue();
         }
     }
 

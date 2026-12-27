@@ -1,5 +1,6 @@
 package cn.firco.vaadmin.remotebrowser;
 
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
@@ -50,6 +51,12 @@ public interface RemoteBrowser {
     }
 
     RemoteBrowserSession openWindow(UUID windowId, String url, BrowserProxyMode proxyMode);
+
+    default RemoteBrowserSession openWindow(
+            UUID windowId, String url, BrowserProxyMode proxyMode, @Nullable String nodeId) {
+        if (nodeId != null) throw new UnsupportedOperationException("此实现不支持窗口代理节点");
+        return openWindow(windowId, url, proxyMode);
+    }
 
     Path windowRoot();
 

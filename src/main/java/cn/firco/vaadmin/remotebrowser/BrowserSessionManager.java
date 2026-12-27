@@ -1,6 +1,7 @@
 package cn.firco.vaadmin.remotebrowser;
 
 import jakarta.annotation.PreDestroy;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.ObjectMapper;
@@ -150,7 +151,17 @@ final class BrowserSessionManager implements RemoteBrowser {
 
     @Override
     public RemoteBrowserSession openWindow(UUID windowId, String url, BrowserProxyMode proxyMode) {
-        return openExclusive(profiles.acquireWindow(windowId), url, proxyMode, null);
+        return openWindow(windowId, url, proxyMode, null);
+    }
+
+    @Override
+    public RemoteBrowserSession openWindow(
+            UUID windowId, String url, BrowserProxyMode proxyMode, @Nullable String nodeId) {
+        Objects.requireNonNull(proxyMode);
+        if (proxyMode == BrowserProxyMode.DIRECT && nodeId != null) {
+            throw new IllegalArgumentException("直连模式不能指定代理节点");
+        }
+        return openExclusive(profiles.acquireWindow(windowId), url, proxyMode, proxyLease(nodeId));
     }
 
     @Override
@@ -176,8 +187,12 @@ final class BrowserSessionManager implements RemoteBrowser {
         session.close();
     }
 
-    private Supplier<BrowserProxyProvider.Lease> proxyLease(String nodeId) {
-        return nodeId == null ? null : () -> proxies.acquire(nodeId);
+    private Supplier<BrowserProxyProvider.Lease> proxyLease(@Nullable String nodeId) {
+        if (nodeId == null) return null;
+        return () -> {
+            if (proxies == null) throw new IllegalStateException("未配置浏览器代理节点");
+            return proxies.acquire(nodeId);
+        };
     }
 
     private BrowserSession createSession(
@@ -187,10 +202,11 @@ final class BrowserSessionManager implements RemoteBrowser {
         BrowserSession session = null;
         BrowserProxyProvider.Lease proxyLease = null;
         try {
-            if (proxy != null) proxyLease = proxy.get();
+            if (proxy != null) proxyLease = Objects.requireNonNull(proxy.get(), "代理节点未返回连接");
             browser = proxyLease == null
                     ? runtime.launch(lease.directory(), lease.environment(), proxyMode)
-                    : runtime.launch(lease.directory(), lease.environment(), proxyMode, proxyLease.endpoint());
+                    : runtime.launch(lease.directory(), lease.environment(), proxyMode,
+                            Objects.requireNonNull(proxyLease.endpoint(), "代理节点未返回地址"));
             session = new BrowserSession(
                     UUID.randomUUID().toString(),
                     browser,

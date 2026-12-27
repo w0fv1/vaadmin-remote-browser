@@ -27,7 +27,7 @@ RemoteBrowserSession isolated = browser.openPrivate(BrowserProfileId.DEFAULT, "h
 
 ## 持久化窗口
 
-[窗口生命周期 API](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowser.java) 使用宿主提供的 UUID，窗口数据位于 `browser.remote.profile-root` 下的 `windows/<uuid>/profile`。关闭会话后可以用同一 UUID 恢复。删除窗口前关闭活动会话。
+[窗口生命周期 API](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowser.java) 使用宿主提供的 UUID，窗口数据位于 `browser.remote.profile-root` 下的 `windows/<uuid>/profile`。关闭会话后可以用同一 UUID 恢复。删除窗口前关闭活动会话。窗口可通过 `openWindow(windowId, url, BrowserProxyMode.SYSTEM, nodeId)` 指定[代理节点](#代理)。关闭窗口后再以同一 UUID 打开，可更换代理并保留该窗口的 Cookie 和站点数据。
 
 ## 代理
 
