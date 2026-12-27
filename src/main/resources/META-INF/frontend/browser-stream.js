@@ -221,7 +221,6 @@ class BrowserStreamElement extends HTMLElement {
     this.#failedOpens = 0
     this.#deadSession = false
     this.#canvas?.classList.remove('is-ready')
-    this.#updateOverlay()
     this.#connect()
   }
 
@@ -379,7 +378,6 @@ class BrowserStreamElement extends HTMLElement {
     this.hud.className = 'brs-hud'
     this.overlay = document.createElement('div')
     this.overlay.className = 'brs-overlay'
-    this.overlay.textContent = '连接中…'
     stage.append(canvas, this.hud, this.overlay)
     this.#canvas = canvas
 
@@ -494,6 +492,7 @@ class BrowserStreamElement extends HTMLElement {
     this.#pending = null
     clearTimeout(this.#reconnectTimer)
     clearInterval(this.#livenessTimer)
+    this.#updateOverlay()
     if (!id) return
     this.#latestFrameId = -1
     this.#chunks.clear()

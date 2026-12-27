@@ -48,6 +48,8 @@ class BrowserStreamLayoutTest {
         BrowserSessionManager manager = new BrowserSessionManager(new BrowserRuntime(properties, mapper), properties, new BrowserEnvironmentStore(properties, mapper), mapper);
         try (RemoteBrowserSession session = manager.openPrivate(BrowserProfileId.DEFAULT, "http://127.0.0.1:" + server.getAddress().getPort())) {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(session.evaluate("!!document.querySelector('canvas')").asBoolean()).isTrue());
+            assertThat(session.evaluate("document.querySelector('.brs-overlay').textContent").asString())
+                    .isEqualTo("点「启动浏览器」开始");
             session.evaluate("document.querySelector('browser-stream').sessionId = 'fixture'");
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(session.evaluate("!!window.socket?.onmessage").asBoolean()).isTrue());
             session.evaluate("""
