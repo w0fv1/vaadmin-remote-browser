@@ -7,11 +7,18 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
 public final class RemoteBrowserViewer extends VerticalLayout {
     public static final String DEFAULT_URL = "https://example.com/";
 
+    private static final System.Logger LOG = System.getLogger(RemoteBrowserViewer.class.getName());
     private final RemoteBrowser browser;
     private final Select<BrowserProfileId> profile = new Select<>("浏览器配置");
+    private final Select<BrowserProxyProvider.Node> defaultProxy = new Select<>("Profile 默认代理");
     private final Button start = new Button("启动浏览器", event -> open());
     private final Button persistentWindow = new Button("启动持久会话", event -> openPersistent());
     private final Button stop = new Button("关闭会话", event -> close());
@@ -32,9 +39,54 @@ public final class RemoteBrowserViewer extends VerticalLayout {
         setSpacing(true);
         HorizontalLayout actions = new HorizontalLayout(start, persistentWindow, stop);
         actions.setPadding(false);
-        add(profile, actions, status, stream);
+        add(profile);
+        browser.proxyProvider().ifPresent(this::configureDefaultProxy);
+        add(actions, status, stream);
         expand(stream);
         renderStatus();
+    }
+
+    private void configureDefaultProxy(BrowserProxyProvider provider) {
+        defaultProxy.setEmptySelectionAllowed(true);
+        defaultProxy.setEmptySelectionCaption("系统代理");
+        defaultProxy.setItemLabelGenerator(BrowserProxyProvider.Node::name);
+        profile.addValueChangeListener(event -> refreshDefaultProxy(provider));
+        defaultProxy.addValueChangeListener(event -> {
+            if (!event.isFromClient()) return;
+            try {
+                provider.saveDefaultNode(profile.getValue(),
+                        Optional.ofNullable(event.getValue()).map(BrowserProxyProvider.Node::id));
+                if (session != null) status.setText("重新启动浏览器后应用默认代理");
+            } catch (RuntimeException failure) {
+                LOG.log(System.Logger.Level.WARNING, "保存 Profile 代理失败", failure);
+                defaultProxy.setValue(event.getOldValue());
+                status.setText("保存默认代理失败，请刷新页面后重试");
+            }
+        });
+        add(defaultProxy);
+        refreshDefaultProxy(provider);
+    }
+
+    private void refreshDefaultProxy(BrowserProxyProvider provider) {
+        try {
+            String selected = provider.defaultNode(profile.getValue()).orElse(null);
+            List<BrowserProxyProvider.Node> nodes = provider.nodes();
+            Optional<BrowserProxyProvider.Node> selectedNode = nodes.stream()
+                    .filter(node -> Objects.equals(node.id(), selected)).findFirst();
+            if (selected != null && selectedNode.isEmpty()) {
+                BrowserProxyProvider.Node removed = new BrowserProxyProvider.Node(selected, "已移除的节点");
+                nodes = new ArrayList<>(nodes);
+                nodes.add(removed);
+                selectedNode = Optional.of(removed);
+            }
+            defaultProxy.setItems(nodes);
+            defaultProxy.setValue(selectedNode.orElse(null));
+            defaultProxy.setEnabled(true);
+        } catch (RuntimeException failure) {
+            LOG.log(System.Logger.Level.WARNING, "读取 Profile 代理失败", failure);
+            defaultProxy.setEnabled(false);
+            status.setText("暂时无法读取默认代理，请刷新页面后重试");
+        }
     }
 
     public void setInitialUrl(String url) {
@@ -90,7 +142,8 @@ public final class RemoteBrowserViewer extends VerticalLayout {
             start.setText("重启浏览器");
             renderStatus();
         } catch (RuntimeException failure) {
-            status.setText("创建会话失败：" + failure.getMessage());
+            LOG.log(System.Logger.Level.WARNING, "启动远程浏览器失败", failure);
+            status.setText("无法启动浏览器，请检查配置并重试");
         }
     }
 

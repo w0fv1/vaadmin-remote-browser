@@ -1,15 +1,33 @@
 package cn.firco.vaadmin.remotebrowser;
 
+import tools.jackson.databind.ObjectMapper;
+
+import java.net.URI;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface RemoteBrowser {
+    static RemoteBrowser create(BrowserRuntimeProperties properties) {
+        return create(properties, null);
+    }
+
+    static RemoteBrowser create(BrowserRuntimeProperties properties, BrowserProxyProvider proxies) {
+        ObjectMapper mapper = new ObjectMapper();
+        return new BrowserSessionManager(new BrowserRuntime(properties, mapper), properties,
+                new BrowserEnvironmentStore(properties, mapper), mapper, proxies);
+    }
     List<BrowserProfileId> profiles();
 
     BrowserEnvironmentProfile environment(BrowserProfileId profileId);
 
     void saveEnvironment(BrowserEnvironmentProfile environment);
+
+    default Optional<BrowserProxyProvider> proxyProvider() {
+        return Optional.empty();
+    }
 
     RemoteBrowserSession open(BrowserProfileId profileId, String url);
 
@@ -25,6 +43,11 @@ public interface RemoteBrowser {
     }
 
     RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, BrowserProxyMode proxyMode);
+
+    default RemoteBrowserSession openPrivate(BrowserProfileId templateProfile, String url, URI proxyEndpoint) {
+        Objects.requireNonNull(proxyEndpoint);
+        throw new UnsupportedOperationException("此实现不支持指定代理端点");
+    }
 
     RemoteBrowserSession openWindow(UUID windowId, String url, BrowserProxyMode proxyMode);
 

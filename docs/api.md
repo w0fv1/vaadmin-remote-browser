@@ -29,14 +29,38 @@ RemoteBrowserSession isolated = browser.openPrivate(BrowserProfileId.DEFAULT, "h
 
 [窗口生命周期 API](../src/main/java/cn/firco/vaadmin/remotebrowser/RemoteBrowser.java) 使用宿主提供的 UUID，窗口数据位于 `browser.remote.profile-root` 下的 `windows/<uuid>/profile`。关闭会话后可以用同一 UUID 恢复。删除窗口前关闭活动会话。
 
-## 关闭代理
+## 代理
+
+无需启动 Spring 容器即可使用 HTTP 或 SOCKS5 端点。会话代理用于该会话的默认上下文，标签页代理为该页创建独立上下文。
+
+```java
+var browser = RemoteBrowser.create(new BrowserRuntimeProperties(null, null, null, null));
+var profile = BrowserProfileId.DEFAULT;
+try (var session = browser.openPrivate(profile, "https://example.com/",
+        URI.create("http://127.0.0.1:8080"))) {
+    String pageId = session.openTab("https://example.org/", URI.create("socks5://127.0.0.1:1080"));
+}
+```
+
+使用 [BrowserProxyProvider](../src/main/java/cn/firco/vaadmin/remotebrowser/BrowserProxyProvider.java) 时，宿主提供节点列表、保存 Profile 的默认节点，并把节点 ID 解析为 HTTP 或 SOCKS5 代理端点。Spring Boot 应用注册一个该类型的 Bean。独立 Java 程序调用 `RemoteBrowser.create(properties, provider)`。端点使用含主机和端口的无凭据 URI，若上游协议需要认证，由宿主提供的本地代理处理。
+
+```java
+provider.saveDefaultNode(profile, Optional.of("tokyo"));
+try (var session = browser.open(profile, "https://example.com/")) {
+    String pageId = session.openTabWithProxyNode("https://example.org/", "singapore");
+}
+```
+
+查看器可保存 Profile 默认节点，重新启动浏览器后应用。新标签页默认沿用 Profile，也可从列表选节点。切换当前标签页代理会重新打开原网址。指定节点的标签页使用独立 Cookie 和站点数据，可能需要重新登录。关闭相应浏览器上下文或会话会释放代理租约。
+
+### 直连
 
 ```java
 RemoteBrowserSession session = browser.openPrivate(
         BrowserProfileId.DEFAULT, "about:blank", BrowserProxyMode.DIRECT);
 ```
 
-`DIRECT` 通过浏览器启动参数关闭代理；`SYSTEM` 使用浏览器默认的系统代理行为。不传第三个参数时为 `SYSTEM`。策略在私有会话创建时确定，不支持运行中切换，也没有自定义代理地址参数。UI 的 `noproxy` 勾选项可映射为 `DIRECT`，取消则为 `SYSTEM`。
+同时支持持久配置的 `browser.open(profileId, url, BrowserProxyMode.DIRECT)`。`SYSTEM` 优先使用宿主配置的 Profile 默认节点，未配置时沿用操作系统的代理。切换持久 Profile 的默认代理前需要关闭现有会话的全部句柄。
 
 ## 嵌入纯页面
 

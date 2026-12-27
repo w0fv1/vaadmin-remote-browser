@@ -4,6 +4,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -37,8 +38,13 @@ final class BrowserRuntime {
     }
 
     ChromeBrowser launch(Path profileDirectory, BrowserEnvironmentProfile environment, BrowserProxyMode proxyMode) {
-        ChromeProcess process = ChromeProcess.start(
-                executable(), arguments(profileDirectory, environment, proxyMode), profileDirectory, LAUNCH_TIMEOUT);
+        return launch(profileDirectory, environment, proxyMode, null);
+    }
+
+    ChromeBrowser launch(Path profileDirectory, BrowserEnvironmentProfile environment, BrowserProxyMode proxyMode,
+                         URI proxyEndpoint) {
+        ChromeProcess process = ChromeProcess.start(executable(),
+                arguments(profileDirectory, environment, proxyMode, proxyEndpoint), profileDirectory, LAUNCH_TIMEOUT);
         CdpConnection connection = null;
         try {
             connection = CdpConnection.open(process.browserEndpoint(), mapper);
@@ -63,6 +69,11 @@ final class BrowserRuntime {
     }
 
     List<String> arguments(Path profileDirectory, BrowserEnvironmentProfile environment, BrowserProxyMode proxyMode) {
+        return arguments(profileDirectory, environment, proxyMode, null);
+    }
+
+    private List<String> arguments(Path profileDirectory, BrowserEnvironmentProfile environment, BrowserProxyMode proxyMode,
+                                   URI proxyEndpoint) {
         List<String> arguments = new ArrayList<>(List.of(
                 "--user-data-dir=" + profileDirectory,
                 "--remote-debugging-port=0",
@@ -76,7 +87,12 @@ final class BrowserRuntime {
                 "--window-size=" + BrowserSession.DEFAULT_VIEWPORT_WIDTH
                         + "," + BrowserSession.DEFAULT_VIEWPORT_HEIGHT));
         arguments.addAll(HOSTED_FLAGS);
-        if (proxyMode == BrowserProxyMode.DIRECT) arguments.add("--no-proxy-server");
+        if (proxyMode == BrowserProxyMode.DIRECT) {
+            arguments.add("--no-proxy-server");
+        } else if (proxyEndpoint != null) {
+            arguments.add("--proxy-server=" + BrowserProxyContexts.proxyAddress(proxyEndpoint));
+            arguments.add("--proxy-bypass-list=<-loopback>");
+        }
         if (properties.mode().headless()) arguments.add("--headless=new");
         if (!properties.sandbox()) arguments.add("--no-sandbox");
         if (properties.mediaPolicy().mutesAudio()) arguments.add("--mute-audio");

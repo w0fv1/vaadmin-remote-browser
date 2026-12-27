@@ -1,5 +1,7 @@
 package cn.firco.vaadmin.remotebrowser;
 
+import java.net.URI;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class RemoteBrowserSession implements AutoCloseable {
@@ -29,6 +31,16 @@ public final class RemoteBrowserSession implements AutoCloseable {
     public void navigate(String url) {
         if (closed.get()) throw new IllegalStateException("浏览器会话已关闭");
         session.navigate(java.util.Objects.requireNonNull(url));
+    }
+
+    public String openTab(String url, URI proxyEndpoint) {
+        if (closed.get()) throw new IllegalStateException("浏览器会话已关闭");
+        return session.openTab(url, Objects.requireNonNull(proxyEndpoint));
+    }
+
+    public String openTabWithProxyNode(String url, String nodeId) {
+        if (closed.get()) throw new IllegalStateException("浏览器会话已关闭");
+        return session.openTab(url, Objects.requireNonNull(nodeId));
     }
 
     public void reload() {
